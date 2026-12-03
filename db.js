@@ -1,11 +1,8 @@
 const { Pool } = require("pg");
-
-if (!process.env.DATABASE_URL) {
-    throw new Error("DATABASE_URL must be set before connecting to PostgreSQL.");
-}
+const getDatabaseUrl = require("./database-url");
 
 const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
+    connectionString: getDatabaseUrl(),
     max: process.env.VERCEL ? 1 : 10,
     connectionTimeoutMillis: 10000,
     idleTimeoutMillis: 30000

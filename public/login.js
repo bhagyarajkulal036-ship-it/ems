@@ -34,10 +34,18 @@ document.getElementById("loginForm").addEventListener("submit", async function(e
 
     e.preventDefault();
 
+    const form = e.currentTarget;
+    const submitButton = form.querySelector('button[type="submit"]');
     const username = document.getElementById("loginUsername").value;
     const password = document.getElementById("loginPassword").value;
 
     const message = document.getElementById("loginMessage");
+    const originalButtonText = submitButton.textContent;
+    let redirecting = false;
+
+    submitButton.disabled = true;
+    submitButton.textContent = "Signing in...";
+    message.textContent = "Signing in...";
 
     try {
 
@@ -62,6 +70,7 @@ document.getElementById("loginForm").addEventListener("submit", async function(e
 
         if (response.ok) {
 
+            redirecting = true;
             window.location.href = "/dashboard.html";
 
         }
@@ -69,6 +78,13 @@ document.getElementById("loginForm").addEventListener("submit", async function(e
     } catch (error) {
 
         message.textContent = "Server connection failed.";
+
+    } finally {
+
+        if (!redirecting) {
+            submitButton.disabled = false;
+            submitButton.textContent = originalButtonText;
+        }
 
     }
 

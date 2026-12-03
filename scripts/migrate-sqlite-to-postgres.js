@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const Database = require("better-sqlite3");
 const { Pool } = require("pg");
+const getDatabaseUrl = require("../database-url");
 
 const projectRoot = path.resolve(__dirname, "..");
 const sqlitePath = path.join(projectRoot, "users.db");
@@ -58,12 +59,8 @@ async function migrate() {
             return;
         }
 
-        if (!process.env.DATABASE_URL) {
-            throw new Error("DATABASE_URL must be set before migrating data to PostgreSQL.");
-        }
-
         pool = new Pool({
-            connectionString: process.env.DATABASE_URL,
+            connectionString: getDatabaseUrl(),
             max: 1,
             connectionTimeoutMillis: 10000
         });
