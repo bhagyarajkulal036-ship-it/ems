@@ -1,9 +1,12 @@
 const Database = require("better-sqlite3");
 const path = require("path");
 
-const db = new Database(
-    path.join(__dirname, "users.db")
-);
+const dbPath = process.env.VERCEL
+    ? path.join("/tmp", "users.db")
+    : path.join(__dirname, "users.db");
+
+const db = new Database(dbPath);
+;
 
 db.prepare(`
     CREATE TABLE IF NOT EXISTS users (
