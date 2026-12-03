@@ -232,7 +232,7 @@ productForm.addEventListener("reset", () => {
 logoutBtn.addEventListener("click", async () => {
 
     try {
-        await fetch("/logout", {
+        await fetch("/api/logout", {
             method: "POST"
         });
 

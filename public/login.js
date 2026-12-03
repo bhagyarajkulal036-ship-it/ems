@@ -41,7 +41,7 @@ document.getElementById("loginForm").addEventListener("submit", async function(e
 
     try {
 
-        const response = await fetch("/login", {
+        const response = await fetch("/api/login", {
 
             method: "POST",
 
@@ -102,7 +102,7 @@ document.getElementById("registerForm").addEventListener("submit", async functio
 
     try {
 
-        const response = await fetch("/register", {
+        const response = await fetch("/api/register", {
 
             method: "POST",
 

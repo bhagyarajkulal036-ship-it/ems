@@ -1,13 +1,26 @@
 require("dotenv").config();
 const express = require("express");
 const session = require("express-session");
+const PgSessionStore = require("connect-pg-simple")(session);
 const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
 const path = require("path");
 const db = require("./db");
 const webpush = require("web-push");
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+const sessionSecret = process.env.SESSION_SECRET ||
+    (process.env.VERCEL ? null : crypto.randomBytes(48).toString("base64"));
+
+if (!sessionSecret) {
+    throw new Error("SESSION_SECRET must be configured for Vercel.");
+}
+
+if (process.env.VERCEL) {
+    app.set("trust proxy", 1);
+}
+
 webpush.setVapidDetails(
     "mailto:expirymanagement@gmail.com",
     process.env.VAPID_PUBLIC_KEY,
@@ -20,12 +33,18 @@ app.use(express.urlencoded({ extended: true }));
 
 app.use(
     session({
-        secret: "my-multi-user-secret-change-this",
+        store: new PgSessionStore({
+            pool: db,
+            tableName: "user_sessions"
+        }),
+        secret: sessionSecret,
         resave: false,
         saveUninitialized: false,
         cookie: {
             httpOnly: true,
-            maxAge: 24 * 60 * 60 * 1000
+            maxAge: 24 * 60 * 60 * 1000,
+            sameSite: "lax",
+            secure: Boolean(process.env.VERCEL)
         }
     })
 );
@@ -39,7 +58,7 @@ app.get("/", (req, res) => {
 });
 
 // Registration
-app.post("/register", async (req, res) => {
+app.post("/api/register", async (req, res) => {
     try {
         const { username, password, confirmPassword } = req.body;
 
@@ -71,17 +90,17 @@ app.post("/register", async (req, res) => {
 
         const hashedPassword = await bcrypt.hash(password, 12);
 
-        db.prepare(`
+        await db.query(`
             INSERT INTO users (username, password)
-            VALUES (?, ?)
-        `).run(cleanUsername, hashedPassword);
+            VALUES ($1, $2)
+        `, [cleanUsername, hashedPassword]);
 
         res.status(201).json({
             message: "Registration successful! Please login."
         });
 
     } catch (error) {
-        if (error.code === "SQLITE_CONSTRAINT_UNIQUE") {
+        if (error.code === "23505") {
             return res.status(409).json({
                 message: "Username already exists"
             });
@@ -96,7 +115,7 @@ app.post("/register", async (req, res) => {
 });
 
 // Login
-app.post("/login", async (req, res) => {
+app.post("/api/login", async (req, res) => {
     try {
         const { username, password } = req.body;
 
@@ -108,10 +127,11 @@ app.post("/login", async (req, res) => {
 
         const cleanUsername = username.trim().toLowerCase();
 
-        const user = db.prepare(`
+        const result = await db.query(`
             SELECT * FROM users
-            WHERE username = ?
-        `).get(cleanUsername);
+            WHERE username = $1
+        `, [cleanUsername]);
+        const user = result.rows[0];
 
         if (!user) {
             return res.status(401).json({
@@ -178,7 +198,7 @@ function requireLogin(req, res, next) {
     next();
 }
 // Save notification subscription
-app.post("/api/notifications/subscribe", requireLogin, (req, res) => {
+app.post("/api/notifications/subscribe", requireLogin, async (req, res) => {
     try {
         const subscription = req.body.subscription;
 
@@ -194,14 +214,12 @@ app.post("/api/notifications/subscribe", requireLogin, (req, res) => {
             });
         }
 
-        db.prepare(`
-            INSERT OR IGNORE INTO push_subscriptions
+        await db.query(`
+            INSERT INTO push_subscriptions
             (user_id, subscription)
-            VALUES (?, ?)
-        `).run(
-            req.session.userId,
-            JSON.stringify(subscription)
-        );
+            VALUES ($1, $2)
+            ON CONFLICT (user_id, subscription) DO NOTHING
+        `, [req.session.userId, JSON.stringify(subscription)]);
 
         res.json({
             message: "Notifications enabled successfully"
@@ -224,22 +242,27 @@ app.get("/api/me", requireLogin, (req, res) => {
 });
 
 // Get products belonging to the logged-in user
-app.get("/api/inventory", requireLogin, (req, res) => {
+app.get("/api/inventory", requireLogin, async (req, res) => {
     try {
-        const products = db.prepare(`
+        const [productsResult, dashboardProductsResult] = await Promise.all([
+            db.query(`
             SELECT id, product_name, quantity, mfg_date, expiry_date
-            FROM inventory
-            WHERE user_id = ?
-            ORDER BY id DESC
-        `).all(req.session.userId);
-        const dashboardProducts = db.prepare(`
+                FROM inventory
+                WHERE user_id = $1
+                ORDER BY id DESC
+            `, [req.session.userId]),
+            db.query(`
             SELECT id, product_name, quantity, mfg_date, expiry_date
-            FROM inventory
-            WHERE user_id = ? AND dashboard_visible = 1
-            ORDER BY id DESC
-        `).all(req.session.userId);
+                FROM inventory
+                WHERE user_id = $1 AND dashboard_visible = 1
+                ORDER BY id DESC
+            `, [req.session.userId])
+        ]);
 
-        res.json({ products, dashboardProducts });
+        res.json({
+            products: productsResult.rows,
+            dashboardProducts: dashboardProductsResult.rows
+        });
 
     } catch (error) {
         console.error(error);
@@ -251,13 +274,13 @@ app.get("/api/inventory", requireLogin, (req, res) => {
 });
 
 // Hide the logged-in user's products from the dashboard without deleting inventory
-app.delete("/api/dashboard-products", requireLogin, (req, res) => {
+app.delete("/api/dashboard-products", requireLogin, async (req, res) => {
     try {
-        db.prepare(`
+        await db.query(`
             UPDATE inventory
             SET dashboard_visible = 0
-            WHERE user_id = ?
-        `).run(req.session.userId);
+            WHERE user_id = $1
+        `, [req.session.userId]);
 
         res.status(204).end();
     } catch (error) {
@@ -270,7 +293,7 @@ app.delete("/api/dashboard-products", requireLogin, (req, res) => {
 });
 
 // Add a product to the logged-in user's inventory
-app.post("/api/inventory", requireLogin, (req, res) => {
+app.post("/api/inventory", requireLogin, async (req, res) => {
     try {
         const { productName, quantity, mfgDate, expiryDate } = req.body;
 
@@ -289,17 +312,17 @@ app.post("/api/inventory", requireLogin, (req, res) => {
             });
         }
 
-        db.prepare(`
+        await db.query(`
             INSERT INTO inventory
             (user_id, product_name, quantity, mfg_date, expiry_date)
-            VALUES (?, ?, ?, ?, ?)
-        `).run(
+            VALUES ($1, $2, $3, $4, $5)
+        `, [
             req.session.userId,
             productName.trim(),
             quantity,
             mfgDate,
             expiryDate
-        );
+        ]);
 
         res.status(201).json({
             message: "Product added successfully"
@@ -315,7 +338,7 @@ app.post("/api/inventory", requireLogin, (req, res) => {
 });
 
 // Logout
-app.post("/logout", (req, res) => {
+app.post("/api/logout", (req, res) => {
     req.session.destroy((err) => {
         if (err) {
             console.error(err);
@@ -333,7 +356,10 @@ app.post("/logout", (req, res) => {
     });
 });
 
-// Start server
-app.listen(PORT, () => {
-    console.log(`Server running at http://localhost:${PORT}`);
-});
+if (require.main === module) {
+    app.listen(PORT, () => {
+        console.log(`Server running at http://localhost:${PORT}`);
+    });
+}
+
+module.exports = app;

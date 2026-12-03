@@ -1,4 +1,5 @@
 .env
 node_modules/
 users.db
+users.db.backup-*.sqlite
 .vercel/
