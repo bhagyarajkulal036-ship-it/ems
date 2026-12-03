@@ -7,6 +7,7 @@
     "express-session": "^1.19.0",
     "express.js": "^1.0.0",
     "node-cron": "^4.6.0",
+    "tesseract.js": "^7.0.0",
     "web-push": "^4.0.0"
   },
   "name": "cppp",

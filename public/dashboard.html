@@ -24,11 +24,55 @@
             <h2>Expiry Management System</h2>
         </div>
 
-        <button class="logout-btn" id="logoutBtn">
-            Logout
-        </button>
+       <div class="topbar-actions">
+
+    <button type="button" class="camera-btn" id="scanDateBtn" title="Scan Product Dates">
+
+        <svg xmlns="http://www.w3.org/2000/svg"
+             width="23" height="23"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2"
+             stroke-linecap="round"
+             stroke-linejoin="round">
+
+            <path d="M14 5l1.5 2H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h4.5L10 5z"/>
+            <circle cx="12" cy="13" r="3"/>
+
+        </svg>
+
+    </button>
+
+    <button class="logout-btn" id="logoutBtn">
+        Logout
+    </button>
+
+</div>
+
+<input
+    type="file"
+    id="dateImageInput"
+    accept="image/*"
+    hidden
+>
 
     </header>
+
+    <dialog id="dateScannerDialog" class="date-scanner-dialog" aria-labelledby="dateScannerTitle">
+        <div class="date-scanner-content">
+            <div class="date-scanner-header">
+                <h2 id="dateScannerTitle">Scan Product Dates</h2>
+                <button type="button" id="closeDateScannerBtn" aria-label="Close camera">×</button>
+            </div>
+            <p id="cameraStatus" role="status" aria-live="polite">Starting camera...</p>
+            <video id="cameraPreview" autoplay muted playsinline></video>
+            <div class="scanner-actions">
+                <button type="button" id="captureDateBtn" disabled>Capture &amp; Scan</button>
+                <button type="button" id="uploadDateImageBtn">Upload Image</button>
+            </div>
+        </div>
+    </dialog>
 
     <!-- Sidebar -->
     <aside class="sidebar" id="sidebar">
@@ -43,14 +87,38 @@
             Inventory
         </button>
 
-        <button class="nav-btn" id="settingsBtn">
+        <button class="nav-btn" id="settingsBtn" aria-expanded="false" aria-controls="settingsPanel">
             Settings
         </button>
+
+        <div class="settings-panel" id="settingsPanel" hidden>
+            <div class="notification-container">
+                <button type="button" id="enableNotificationsBtn">
+                    <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
+                        <path d="M10 21h4"/>
+                    </svg>
+                    <span>Enable Notifications</span>
+                </button>
+            </div>
+        </div>
 
     </aside>
 
     <!-- Main Content -->
     <main class="main-content">
+        <p id="scanMessage" class="scan-message" role="status" aria-live="polite"></p>
 
         <!-- Dashboard Section -->
         <section id="dashboardSection">
@@ -184,40 +252,8 @@
 
         </section>
 
-        <!-- Settings Section -->
-        <section id="settingsSection" hidden>
-
-            <h1>Settings</h1>
-
-            <p class="subtitle">
-                Manage your notification preferences
-            </p>
-
-            <div class="notification-container">
-                <button type="button" id="enableNotificationsBtn">
-                    <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                    >
-                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
-                        <path d="M10 21h4"/>
-                    </svg>
-                    <span>Enable Notifications</span>
-                </button>
-            </div>
-
-        </section>
-
     </main>
-
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     <script src="dashboard.js"></script>
     <script>
 if ("serviceWorker" in navigator) {

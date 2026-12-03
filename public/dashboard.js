@@ -11,7 +11,7 @@ const settingsBtn = document.getElementById("settingsBtn");
 
 const dashboardSection = document.getElementById("dashboardSection");
 const inventorySection = document.getElementById("inventorySection");
-const settingsSection = document.getElementById("settingsSection");
+const settingsPanel = document.getElementById("settingsPanel");
 
 const productForm = document.getElementById("productForm");
 
@@ -57,11 +57,12 @@ dashboardBtn.addEventListener("click", () => {
 
     dashboardSection.hidden = false;
     inventorySection.hidden = true;
-    settingsSection.hidden = true;
+    settingsPanel.hidden = true;
 
     dashboardBtn.classList.add("active");
     inventoryBtn.classList.remove("active");
     settingsBtn.classList.remove("active");
+    settingsBtn.setAttribute("aria-expanded", "false");
 
     sidebar.classList.remove("show");
 
@@ -74,11 +75,12 @@ inventoryBtn.addEventListener("click", () => {
 
     dashboardSection.hidden = true;
     inventorySection.hidden = false;
-    settingsSection.hidden = true;
+    settingsPanel.hidden = true;
 
     inventoryBtn.classList.add("active");
     dashboardBtn.classList.remove("active");
     settingsBtn.classList.remove("active");
+    settingsBtn.setAttribute("aria-expanded", "false");
 
     sidebar.classList.remove("show");
 
@@ -87,16 +89,10 @@ inventoryBtn.addEventListener("click", () => {
 
 // Settings button
 settingsBtn.addEventListener("click", () => {
-
-    dashboardSection.hidden = true;
-    inventorySection.hidden = true;
-    settingsSection.hidden = false;
-
-    settingsBtn.classList.add("active");
-    dashboardBtn.classList.remove("active");
-    inventoryBtn.classList.remove("active");
-
-    sidebar.classList.remove("show");
+    const isExpanded = settingsBtn.getAttribute("aria-expanded") === "true";
+    settingsPanel.hidden = isExpanded;
+    settingsBtn.setAttribute("aria-expanded", String(!isExpanded));
+    settingsBtn.classList.toggle("active", !isExpanded);
 });
 
 
@@ -371,3 +367,458 @@ if (enableNotificationsBtn) {
     }
 
 })();
+// =====================================
+// CAMERA DATE SCANNER WITH OCR
+// =====================================
+
+const scanDateBtn = document.getElementById("scanDateBtn");
+const dateImageInput = document.getElementById("dateImageInput");
+const dateScannerDialog = document.getElementById("dateScannerDialog");
+const cameraPreview = document.getElementById("cameraPreview");
+const cameraStatus = document.getElementById("cameraStatus");
+const captureDateBtn = document.getElementById("captureDateBtn");
+const uploadDateImageBtn = document.getElementById("uploadDateImageBtn");
+const closeDateScannerBtn = document.getElementById("closeDateScannerBtn");
+const scanMessage = document.getElementById("scanMessage");
+let cameraStream = null;
+
+const MONTH_PATTERN = "(?:JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUN(?:E)?|JUL(?:Y)?|AUG(?:UST)?|SEP(?:T(?:EMBER)?)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)";
+const OCR_DATE_PATTERN = new RegExp(
+    "\\b(?:\\d{4}\\s*[./-]\\s*\\d{1,2}(?:\\s*[./-]\\s*\\d{1,2})?|\\d{1,2}\\s*[./-]\\s*\\d{1,2}\\s*[./-]\\s*\\d{2,4}|\\d{1,2}\\s*[./-]\\s*\\d{2,4}|\\d{1,2}\\s+" +
+    MONTH_PATTERN +
+    "\\s+\\d{2,4}|" +
+    MONTH_PATTERN +
+    "\\s+\\d{1,2},?\\s+\\d{2,4}|" +
+    MONTH_PATTERN +
+    "\\s*[./-]?\\s*\\d{2,4})\\b",
+    "gi"
+);
+const DATE_LABEL_PATTERN = /\b(?:MFGD?|MFD|MANUFACTUR(?:E|ED|ING)?|PKD|PACKED|PROD(?:UCTION)?|EXP(?:IRY|IRATION|IRES?)?|BEST\s*BEFORE|USE\s*BY|SELL\s*BY|BBE|VALID\s*(?:UNTIL|UPTO))\b/gi;
+const EXPIRY_LABEL_PATTERN = /\b(?:EXP(?:IRY|IRATION|IRES?)?|BEST\s*BEFORE|USE\s*BY|SELL\s*BY|BBE|VALID\s*(?:UNTIL|UPTO))\b/i;
+const MONTH_NUMBERS = {
+    jan: 1, january: 1,
+    feb: 2, february: 2,
+    mar: 3, march: 3,
+    apr: 4, april: 4,
+    may: 5,
+    jun: 6, june: 6,
+    jul: 7, july: 7,
+    aug: 8, august: 8,
+    sep: 9, september: 9, sept: 9,
+    oct: 10, october: 10,
+    nov: 11, november: 11,
+    dec: 12, december: 12
+};
+
+function stopCameraStream() {
+    captureDateBtn.disabled = true;
+
+    if (cameraStream) {
+        cameraStream.getTracks().forEach((track) => track.stop());
+        cameraStream = null;
+    }
+
+    cameraPreview.srcObject = null;
+}
+
+function showScanMessage(text, color) {
+    scanMessage.textContent = text;
+    scanMessage.style.color = color;
+}
+
+function cameraErrorMessage(error) {
+    if (error.name === "NotAllowedError" || error.name === "PermissionDeniedError") {
+        return "Camera permission was denied. Allow camera access or choose Upload Image.";
+    }
+
+    if (error.name === "NotFoundError" || error.name === "DevicesNotFoundError") {
+        return "No camera was found. You can choose Upload Image instead.";
+    }
+
+    if (error.name === "NotReadableError" || error.name === "TrackStartError") {
+        return "The camera is being used by another app. Close it or choose Upload Image.";
+    }
+
+    return "Could not open the camera. Use localhost or HTTPS, or choose Upload Image.";
+}
+
+async function openDateScanner() {
+    if (!dateScannerDialog.open) {
+        dateScannerDialog.showModal();
+    }
+
+    cameraStatus.textContent = "Requesting camera access...";
+    captureDateBtn.disabled = true;
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        cameraStatus.textContent =
+            "Camera access requires localhost or HTTPS. You can choose Upload Image instead.";
+        return;
+    }
+
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" } },
+            audio: false
+        });
+
+        if (!dateScannerDialog.open) {
+            stream.getTracks().forEach((track) => track.stop());
+            return;
+        }
+
+        cameraStream = stream;
+        cameraPreview.srcObject = stream;
+        await cameraPreview.play();
+        captureDateBtn.disabled = false;
+        cameraStatus.textContent = "Position the product dates in view, then capture.";
+    } catch (error) {
+        stopCameraStream();
+        cameraStatus.textContent = cameraErrorMessage(error);
+    }
+}
+
+function normalizeYear(value) {
+    let year = Number(value);
+    if (value.length === 2) {
+        year += year < 50 ? 2000 : 1900;
+    }
+    return year;
+}
+
+function daysInMonth(year, month) {
+    const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    return [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] || 0;
+}
+
+function formatDate(year, month, day) {
+    if (!Number.isInteger(year) || year < 1900 || year > 9999 ||
+        !Number.isInteger(month) || month < 1 || month > 12) {
+        return null;
+    }
+
+    if (!Number.isInteger(day) || day < 1 || day > daysInMonth(year, month)) {
+        return null;
+    }
+
+    return [
+        String(year).padStart(4, "0"),
+        String(month).padStart(2, "0"),
+        String(day).padStart(2, "0")
+    ].join("-");
+}
+
+function monthNumber(value) {
+    const name = value.toLowerCase();
+    return MONTH_NUMBERS[name] || MONTH_NUMBERS[name.slice(0, 3)] || null;
+}
+
+function parseDateCandidate(value, dateType) {
+    const numericParts = value.match(
+        /^\s*(\d{1,4})\s*[./-]\s*(\d{1,4})(?:\s*[./-]\s*(\d{1,4}))?\s*$/
+    );
+
+    if (numericParts) {
+        const first = numericParts[1];
+        const second = numericParts[2];
+        const third = numericParts[3];
+        let year;
+        let month;
+        let day;
+
+        if (!third) {
+            if (first.length === 4) {
+                year = normalizeYear(first);
+                month = Number(second);
+            } else {
+                month = Number(first);
+                year = normalizeYear(second);
+            }
+            day = dateType === "expiry"
+                ? daysInMonth(year, month)
+                : 1;
+        } else if (first.length === 4) {
+            year = normalizeYear(first);
+            month = Number(second);
+            day = Number(third);
+        } else {
+            year = normalizeYear(third);
+            const firstNumber = Number(first);
+            const secondNumber = Number(second);
+
+            if (firstNumber > 12 && secondNumber <= 12) {
+                day = firstNumber;
+                month = secondNumber;
+            } else if (secondNumber > 12 && firstNumber <= 12) {
+                month = firstNumber;
+                day = secondNumber;
+            } else {
+                day = firstNumber;
+                month = secondNumber;
+            }
+        }
+
+        return formatDate(year, month, day);
+    }
+
+    const words = value.toUpperCase().replace(/[,.-]/g, " ").trim().split(/\s+/);
+    let yearToken;
+    let month;
+    let day = 1;
+
+    if (words.length === 2) {
+        const firstMonth = monthNumber(words[0]);
+        const secondMonth = monthNumber(words[1]);
+
+        if (firstMonth) {
+            month = firstMonth;
+            yearToken = words[1];
+        } else if (secondMonth) {
+            month = secondMonth;
+            yearToken = words[0];
+        }
+    } else if (words.length === 3) {
+        const firstMonth = monthNumber(words[0]);
+        const secondMonth = monthNumber(words[1]);
+
+        if (firstMonth) {
+            month = firstMonth;
+            day = Number(words[1]);
+            yearToken = words[2];
+        } else if (secondMonth) {
+            day = Number(words[0]);
+            month = secondMonth;
+            yearToken = words[2];
+        }
+    }
+
+    if (!month || !yearToken || !/^\d{2,4}$/.test(yearToken)) {
+        return null;
+    }
+
+    const year = normalizeYear(yearToken);
+    if (dateType === "expiry" && words.length === 2) {
+        day = daysInMonth(year, month);
+    }
+
+    return formatDate(year, month, day);
+}
+
+function findDateInText(text, dateType) {
+    const pattern = new RegExp(OCR_DATE_PATTERN.source, "gi");
+    let match;
+
+    while ((match = pattern.exec(text)) !== null) {
+        const date = parseDateCandidate(match[0], dateType);
+        if (date) return date;
+    }
+
+    return null;
+}
+
+function findLabelledDate(lines, dateType) {
+    const labelsPattern = new RegExp(DATE_LABEL_PATTERN.source, "i");
+
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+        const labels = [];
+        const pattern = new RegExp(DATE_LABEL_PATTERN.source, "gi");
+        let label;
+
+        while ((label = pattern.exec(lines[lineIndex])) !== null) {
+            labels.push(label);
+        }
+
+        for (let labelIndex = 0; labelIndex < labels.length; labelIndex++) {
+            const currentLabel = labels[labelIndex];
+            const isExpiryLabel = EXPIRY_LABEL_PATTERN.test(currentLabel[0]);
+            if ((dateType === "expiry") !== isExpiryLabel) continue;
+
+            const nextLabel = labels[labelIndex + 1];
+            const valueStart = currentLabel.index + currentLabel[0].length;
+            const valueEnd = nextLabel ? nextLabel.index : lines[lineIndex].length;
+            const sameLineDate = findDateInText(
+                lines[lineIndex].slice(valueStart, valueEnd),
+                dateType
+            );
+            if (sameLineDate) return sameLineDate;
+
+            const nextLine = lines[lineIndex + 1];
+            if (nextLine && !labelsPattern.test(nextLine)) {
+                const nextLineDate = findDateInText(nextLine, dateType);
+                if (nextLineDate) return nextLineDate;
+            }
+        }
+    }
+
+    return null;
+}
+
+async function prepareImageForOcr(image) {
+    if (typeof createImageBitmap !== "function") {
+        return image;
+    }
+
+    const bitmap = await createImageBitmap(image);
+    const largestDimension = Math.max(bitmap.width, bitmap.height);
+    const scale = Math.min(3, 2200 / largestDimension);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+
+    try {
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) {
+            throw new Error("Could not prepare the image for date recognition.");
+        }
+
+        context.fillStyle = "#ffffff";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+
+        const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+        for (let index = 0; index < imageData.data.length; index += 4) {
+            const gray = imageData.data[index] * 0.299 +
+                imageData.data[index + 1] * 0.587 +
+                imageData.data[index + 2] * 0.114;
+            const contrast = Math.max(0, Math.min(255, (gray - 128) * 1.5 + 128));
+            imageData.data[index] = contrast;
+            imageData.data[index + 1] = contrast;
+            imageData.data[index + 2] = contrast;
+        }
+        context.putImageData(imageData, 0, 0);
+    } finally {
+        bitmap.close();
+    }
+
+    return new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => {
+            if (blob) {
+                resolve(blob);
+            } else {
+                reject(new Error("Could not prepare the image for date recognition."));
+            }
+        }, "image/png");
+    });
+}
+
+async function scanProductDates(image) {
+    showScanMessage("Reading product dates... Please wait.", "#7550a6");
+
+    try {
+        if (typeof Tesseract === "undefined") {
+            throw new Error("The text recognition service did not load. Check your internet connection and try again.");
+        }
+
+        const preparedImage = await prepareImageForOcr(image);
+        const result = await Tesseract.recognize(preparedImage, "eng", {
+            logger: (progress) => {
+                if (progress.status === "recognizing text" && progress.progress) {
+                    showScanMessage(
+                        "Reading product dates... " + Math.round(progress.progress * 100) + "%",
+                        "#7550a6"
+                    );
+                }
+            }
+        });
+
+        const lines = result.data.text.split(/\r?\n/);
+        const manufacturingDate = findLabelledDate(lines, "manufacturing");
+        const expiryDateValue = findLabelledDate(lines, "expiry");
+
+        if (manufacturingDate) {
+            mfgDate.value = manufacturingDate;
+        }
+
+        if (expiryDateValue) {
+            expiryDate.value = expiryDateValue;
+        }
+
+        if (manufacturingDate && expiryDateValue) {
+            showScanMessage(
+                "Detected manufacturing date " + manufacturingDate +
+                " and expiry date " + expiryDateValue + ". Please verify them.",
+                "green"
+            );
+        } else if (manufacturingDate || expiryDateValue) {
+            const foundDate = manufacturingDate
+                ? "Manufacturing date " + manufacturingDate
+                : "Expiry date " + expiryDateValue;
+            const missingDate = manufacturingDate ? "expiry" : "manufacturing";
+            showScanMessage(
+                "Detected " + foundDate + ". Could not find the " + missingDate +
+                " date; please enter it manually.",
+                "#b00020"
+            );
+        } else {
+            showScanMessage(
+                "Could not identify labeled manufacturing and expiry dates. Try a clearer image or enter them manually.",
+                "#b00020"
+            );
+        }
+    } catch (error) {
+        console.error("Camera OCR Error:", error);
+        showScanMessage(error.message || "Unable to read the image. Please try again.", "#b00020");
+    }
+}
+
+scanDateBtn.addEventListener("click", openDateScanner);
+
+closeDateScannerBtn.addEventListener("click", () => {
+    dateScannerDialog.close();
+});
+
+dateScannerDialog.addEventListener("close", stopCameraStream);
+
+uploadDateImageBtn.addEventListener("click", () => {
+    dateImageInput.click();
+});
+
+dateImageInput.addEventListener("change", async () => {
+    const image = dateImageInput.files && dateImageInput.files[0];
+    dateImageInput.value = "";
+
+    if (!image) return;
+
+    if (dateScannerDialog.open) {
+        dateScannerDialog.close();
+    } else {
+        stopCameraStream();
+    }
+
+    await scanProductDates(image);
+});
+
+captureDateBtn.addEventListener("click", async () => {
+    if (!cameraPreview.videoWidth || !cameraPreview.videoHeight) {
+        cameraStatus.textContent = "The camera is not ready yet. Please wait and try again.";
+        return;
+    }
+
+    captureDateBtn.disabled = true;
+
+    try {
+        const canvas = document.createElement("canvas");
+        canvas.width = cameraPreview.videoWidth;
+        canvas.height = cameraPreview.videoHeight;
+        const context = canvas.getContext("2d");
+
+        if (!context) {
+            throw new Error("Could not capture an image from the camera.");
+        }
+
+        context.drawImage(cameraPreview, 0, 0, canvas.width, canvas.height);
+        const image = await new Promise((resolve) => {
+            canvas.toBlob(resolve, "image/jpeg", 0.95);
+        });
+
+        if (!image) {
+            throw new Error("Could not capture an image from the camera.");
+        }
+
+        dateScannerDialog.close();
+        await scanProductDates(image);
+    } catch (error) {
+        cameraStatus.textContent = error.message || "Could not capture an image. Please try again.";
+        captureDateBtn.disabled = false;
+    }
+});
