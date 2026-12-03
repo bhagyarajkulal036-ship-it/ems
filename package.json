@@ -9,7 +9,7 @@
     "node-cron": "^4.6.0",
     "pg": "^8.23.1",
     "tesseract.js": "^7.0.0",
-    "web-push": "^4.0.0"
+    "web-push": "^3.6.7"
   },
   "name": "cppp",
   "version": "1.0.0",
