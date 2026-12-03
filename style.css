@@ -1,0 +1,166 @@
+/* RESET */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+/* BODY */
+body {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    
+    
+    background-image: "hello.jpg";
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+    min-height: 100vh;
+
+    
+
+    padding: 20px;
+}
+
+/* MAIN CONTAINER */
+.container {
+    width: 100%;
+    max-width: 450px;
+    background-color: rgba(11,94,255,0.65);
+}
+
+
+
+.form-box {
+    background-color: rgba(11,94,255,0.65) ;
+
+    backdrop-filter: blur(20px) ;
+    
+
+    
+    border-radius: 25px;
+}
+
+
+/* HEADING */
+.form-box h1 {
+    text-align: center;
+    color: #1e3a8a;
+    margin-bottom: 10px;
+    font-size: 28px;
+}
+
+/* SUBHEADING */
+.form-box p {
+    text-align: center;
+    color: #777777;
+    margin-bottom: 25px;
+    font-size: 14px;
+}
+
+/* LABELS */
+label {
+    display: block;
+    color: #333333;
+    font-weight: bold;
+    margin-bottom: 8px;
+    font-size: 14px;
+}
+
+/* INPUT FIELDS */
+input {
+    width: 100%;
+    padding: 13px;
+    margin-bottom: 20px;
+    border: 1px solid #eae3e3;
+    border-radius: 7px;
+    font-size: 15px;
+    outline: none;
+    transition: 0.3s;
+}
+
+/* INPUT FOCUS */
+input:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 5px rgba(37, 99, 235, 0.3);
+}
+
+/* LOGIN AND REGISTER BUTTON */
+button {
+    width: 100%;
+    padding: 14px;
+    background: #2563eb;
+    color: rgb(255, 255, 255);
+    border: none;
+    border-radius: 7px;
+    font-size: 17px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+/* BUTTON HOVER */
+button:hover {
+    background: #1e40af;
+    transform: translateY(-2px);
+}
+
+/* REGISTER LINK */
+.register-link {
+    text-align: center;
+    margin-top: 25px;
+    font-size: 14px;
+    color: #555555;
+}
+
+/* LINK DESIGN */
+.register-link a {
+    display: block;
+    margin-top: 12px;
+    color: #2563eb;
+    font-weight: bold;
+    text-decoration: none;
+}
+
+/* LINK HOVER */
+.register-link a:hover {
+    color: #1e40af;
+    text-decoration: underline;
+}
+
+/* MESSAGE */
+#loginMessage,
+#registerMessage {
+    margin-top: 15px;
+    font-size: 14px;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+/* ANIMATION */
+@keyframes appear {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* MOBILE RESPONSIVE */
+@media (max-width: 480px) {
+    .form-box {
+        padding: 25px;
+    }
+
+    .form-box h1 {
+        font-size: 24px;
+    }
+}

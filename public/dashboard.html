@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Expiry Management System - Dashboard</title>
+
+    <link rel="stylesheet" href="dashboard.css">
+    <link rel="manifest" href="./manifest.json">
+
+<meta name="theme-color" content="#ff9900">
+</head>
+
+<body>
+
+    <!-- Top Navigation -->
+    <header class="topbar">
+
+        <button class="menu-btn" id="menuBtn">☰</button>
+
+        <div class="brand">
+            <img src="hel.png" alt="EMS logo" class="brand-logo">
+            <h2>Expiry Management System</h2>
+        </div>
+
+        <button class="logout-btn" id="logoutBtn">
+            Logout
+        </button>
+
+    </header>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+
+        <h2>Menu</h2>
+
+        <button class="nav-btn active" id="dashboardBtn">
+            Dashboard
+        </button>
+
+        <button class="nav-btn" id="inventoryBtn">
+            Inventory
+        </button>
+
+        <button class="nav-btn" id="settingsBtn">
+            Settings
+        </button>
+
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+
+        <!-- Dashboard Section -->
+        <section id="dashboardSection">
+
+            <h1 class="welcome-heading">
+                <span class="welcome-desktop">Welcome to Expiry Management System</span>
+                <span class="welcome-mobile">Welcome to <img src="hel.png" alt="EMS logo" class="welcome-logo"></span>
+            </h1>
+
+            <p class="subtitle">
+                Manage your products and expiry dates
+            </p>
+
+            <!-- Input Form -->
+            <div class="form-container">
+
+                <h2>Add Product</h2>
+
+                <form id="productForm">
+
+                    <div class="input-group">
+                        <label>Product Name</label>
+                        <input
+                            type="text"
+                            id="productName"
+                            placeholder="Enter product name"
+                            required
+                        >
+                    </div>
+
+                    <div class="input-group">
+                        <label>Quantity</label>
+                        <input
+                            type="number"
+                            id="quantity"
+                            placeholder="Enter quantity"
+                            min="1"
+                            step="1"
+                            required
+                        >
+                    </div>
+
+                    <div class="input-group">
+                        <label>Expiry Date</label>
+                        <input
+                            type="date"
+                            id="expiryDate"
+                            required
+                        >
+                    </div>
+
+                    <div class="input-group">
+                        <label>Manufacturing Date</label>
+                        <input
+                            type="date"
+                            id="mfgDate"
+                            required
+                        >
+                    </div>
+
+                    <div class="button-group">
+
+                        <button type="button" id="refreshBtn">Refresh</button>
+                        <button type="submit" class="add-btn">
+                            Add
+                        </button>
+
+                    </div>
+
+                </form>
+
+                <p id="message"></p>
+
+            </div>
+
+            <!-- Product Table -->
+            <div class="table-container">
+
+               <div class="list-header">
+    <h3>Product List</h3>
+    <button type="button" id="clearBtn">Clear</button>
+</div>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Sl. No.</th>
+                            <th>Product Name</th>
+                            <th>Quantity</th>
+                            <th>MFG Date</th>
+                            <th>Expiry Date</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="dashboardTable">
+                    </tbody>
+                </table>
+
+            </div>
+
+        </section>
+
+
+        <!-- Inventory Section -->
+        <section id="inventorySection" hidden>
+
+            <h1>Inventory</h1>
+
+            <p class="subtitle">
+                Your saved products
+            </p>
+
+            <div class="table-container">
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Sl. No.</th>
+                            <th>Product Name</th>
+                            <th>Quantity</th>
+                            <th>MFG Date</th>
+                            <th>Expiry Date</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="inventoryTable">
+                    </tbody>
+                </table>
+
+            </div>
+
+        </section>
+
+        <!-- Settings Section -->
+        <section id="settingsSection" hidden>
+
+            <h1>Settings</h1>
+
+            <p class="subtitle">
+                Manage your notification preferences
+            </p>
+
+            <div class="notification-container">
+                <button type="button" id="enableNotificationsBtn">
+                    <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                    >
+                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
+                        <path d="M10 21h4"/>
+                    </svg>
+                    <span>Enable Notifications</span>
+                </button>
+            </div>
+
+        </section>
+
+    </main>
+
+    <script src="dashboard.js"></script>
+    <script>
+if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function() {
+        navigator.serviceWorker.register("./service-worker.js")
+            .then(() => console.log("PWA registered"))
+            .catch(error => console.error(error));
+    });
+}
+</script>
+
+</body>
+</html>

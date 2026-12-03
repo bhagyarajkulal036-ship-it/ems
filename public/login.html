@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>User Login</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="./manifest.json">
+
+<meta name="theme-color" content="#ff9900">
+</head>
+<body>
+    <main class="auth-shell">
+        <section class="auth-card" aria-label="Account access">
+            <div class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" role="img">
+                    <path d="M12 2a7 7 0 0 0-7 7v3H3v8h18V12h-2V9a7 7 0 0 0-7-7Zm-4 10V9a4 4 0 0 1 8 0v3H8Zm7 6H9v-3h6v3Z"/>
+                </svg>
+            </div>
+
+            <div id="loginSection">
+                <header class="auth-header">
+                    <h1>Welcome back</h1>
+                    <p>Sign in to continue</p>
+                </header>
+
+                <form id="loginForm">
+                    <div class="field">
+                        <label for="loginUsername">Username</label>
+                        <input type="text" id="loginUsername" placeholder="Enter your username" autocomplete="username" required>
+                    </div>
+
+                    <div class="field">
+                        <label for="loginPassword">Password</label>
+                        <input type="password" id="loginPassword" placeholder="Enter your password" autocomplete="current-password" required>
+                    </div>
+
+                    <button type="submit" class="primary-button">Sign in</button>
+                </form>
+
+                <p id="loginMessage" class="form-message" role="status" aria-live="polite"></p>
+
+                <p class="switch-link">
+                    Don't have an account?
+                    <a href="#" id="showRegister">Create account</a>
+                </p>
+            </div>
+
+            <div id="registerSection" hidden>
+                <header class="auth-header">
+                    <h1>Create account</h1>
+                    <p>Register as a new user</p>
+                </header>
+
+                <form id="registerForm">
+                    <div class="field">
+                        <label for="registerUsername">Username</label>
+                        <input type="text" id="registerUsername" placeholder="Choose a username" minlength="3" maxlength="20" autocomplete="username" required>
+                    </div>
+
+                    <div class="field">
+                        <label for="registerPassword">Password</label>
+                        <input type="password" id="registerPassword" placeholder="Create a password" minlength="8" autocomplete="new-password" required>
+                    </div>
+
+                    <div class="field">
+                        <label for="confirmPassword">Confirm password</label>
+                        <input type="password" id="confirmPassword" placeholder="Confirm your password" autocomplete="new-password" required>
+                    </div>
+
+                    <button type="submit" class="primary-button">Create account</button>
+                </form>
+
+                <p id="registerMessage" class="form-message" role="status" aria-live="polite"></p>
+
+                <p class="switch-link">
+                    Already have an account?
+                    <a href="#" id="showLogin">Sign in</a>
+                </p>
+            </div>
+        </section>
+    </main>
+
+    <script src="login.js"></script>
+</body>
+</html>
