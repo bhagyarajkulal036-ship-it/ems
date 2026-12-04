@@ -750,9 +750,9 @@ async function scanProductDates(image) {
                 "#b00020"
             );
         } else {
-            showScanMessage(
-                "Could not identify labeled manufacturing and expiry dates. Try a clearer image or enter them manually.",
-                "#b00020"
+            showScanMessage("", "");
+            window.alert(
+                "Could not identify labeled manufacturing and expiry dates. Try a clearer image or enter them manually."
             );
         }
     } catch (error) {
