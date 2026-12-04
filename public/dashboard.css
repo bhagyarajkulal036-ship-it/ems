@@ -448,6 +448,14 @@ tr:hover td {
     width: 20px;
     height: 20px;
 }
+
+.notification-description {
+    margin: 8px 0 0;
+    color: #666;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
 .topbar-actions {
     display: flex;
     align-items: center;

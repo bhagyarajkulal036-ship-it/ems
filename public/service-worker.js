@@ -28,6 +28,49 @@ self.addEventListener("activate", event => {
     );
 });
 
+self.addEventListener("push", event => {
+    let payload = {};
+
+    if (event.data) {
+        try {
+            payload = event.data.json();
+        } catch (error) {
+            payload = { body: event.data.text() };
+        }
+    }
+
+    if (!payload || typeof payload !== "object") {
+        payload = {};
+    }
+
+    event.waitUntil(
+        self.registration.showNotification(payload.title || "Expiry reminder", {
+            body: payload.body || "You have products to review.",
+            icon: "./icon-192.png",
+            badge: "./icon-192.png",
+            data: { url: payload.url || "/dashboard.html" }
+        })
+    );
+});
+
+self.addEventListener("notificationclick", event => {
+    event.notification.close();
+    const targetUrl = new URL(
+        event.notification.data.url || "/dashboard.html",
+        self.location.origin
+    ).href;
+
+    event.waitUntil(
+        self.clients.matchAll({ type: "window", includeUncontrolled: true })
+            .then((windowClients) => {
+                const existingClient = windowClients.find((client) => client.url === targetUrl);
+                return existingClient
+                    ? existingClient.focus()
+                    : self.clients.openWindow(targetUrl);
+            })
+    );
+});
+
 self.addEventListener("fetch", event => {
     if (event.request.method !== "GET") return;
 

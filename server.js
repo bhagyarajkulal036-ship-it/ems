@@ -4,21 +4,29 @@ const session = require("express-session");
 const PgSessionStore = require("connect-pg-simple")(session);
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
+const fs = require("fs");
 const path = require("path");
 const db = require("./db");
+const { startDailyMaintenanceSchedule } = require("./notifications");
 const webpush = require("web-push");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const isProduction = process.env.NODE_ENV === "production" ||
+    Boolean(process.env.VERCEL || process.env.RAILWAY_ENVIRONMENT_NAME);
 const sessionSecret = process.env.SESSION_SECRET ||
-    (process.env.VERCEL ? null : crypto.randomBytes(48).toString("base64"));
+    (isProduction ? null : crypto.randomBytes(48).toString("base64"));
 
 if (!sessionSecret) {
-    throw new Error("SESSION_SECRET must be configured for Vercel.");
+    throw new Error("SESSION_SECRET must be configured for production.");
 }
 
-if (process.env.VERCEL) {
+if (isProduction) {
     app.set("trust proxy", 1);
+}
+
+if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) {
+    throw new Error("VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be configured.");
 }
 
 webpush.setVapidDetails(
@@ -30,6 +38,16 @@ webpush.setVapidDetails(
 // Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+app.get("/health", async (req, res) => {
+    try {
+        await db.query("SELECT 1");
+        res.json({ status: "ok" });
+    } catch (error) {
+        console.error("Health check failed:", error.message);
+        res.status(503).json({ status: "unavailable" });
+    }
+});
 
 app.use(
     session({
@@ -44,7 +62,7 @@ app.use(
             httpOnly: true,
             maxAge: 24 * 60 * 60 * 1000,
             sameSite: "lax",
-            secure: Boolean(process.env.VERCEL)
+            secure: isProduction
         }
     })
 );
@@ -357,9 +375,20 @@ app.post("/api/logout", (req, res) => {
 });
 
 if (require.main === module) {
-    app.listen(PORT, () => {
-        console.log(`Server running at http://localhost:${PORT}`);
-    });
+    const schemaPath = path.join(__dirname, "migrations", "001_postgresql_schema.sql");
+    const schema = fs.readFileSync(schemaPath, "utf8");
+
+    db.query(schema)
+        .then(() => {
+            app.listen(PORT, () => {
+                startDailyMaintenanceSchedule();
+                console.log(`Server running on port ${PORT}`);
+            });
+        })
+        .catch((error) => {
+            console.error("Could not initialize PostgreSQL schema:", error.message);
+            process.exitCode = 1;
+        });
 }
 
 module.exports = app;
