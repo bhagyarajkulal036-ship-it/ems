@@ -20,10 +20,10 @@ const {
     startScheduledPushNotificationSchedule
 } = require("../notifications");
 
-test("notification window is 3-7 UTC days ahead, including month boundaries", () => {
+test("notification window covers the next 1-7 UTC days, including month boundaries", () => {
     assert.deepEqual(
         getNotificationWindow(new Date("2026-12-29T23:59:00.000Z")),
-        { startDate: "2027-01-01", endDate: "2027-01-05" }
+        { startDate: "2026-12-30", endDate: "2027-01-05" }
     );
 });
 
@@ -78,11 +78,11 @@ test("expiry notifications send an aggregate push per matching subscription", as
     const result = await sendExpiryNotifications(new Date("2026-12-04T08:30:00.000Z"));
 
     assert.deepEqual(result, { sent: 2, failed: 0, removed: 0 });
-    assert.deepEqual(queries[0].values, ["2026-12-07", "2026-12-11"]);
+    assert.deepEqual(queries[0].values, ["2026-12-05", "2026-12-11"]);
     assert.match(queries[0].sql, /inventory\.expiry_date BETWEEN \$1 AND \$2/);
     assert.equal(sent[0].payload.title, "Expiry reminder");
     assert.match(sent[0].payload.body, /2 products/);
-    assert.match(sent[0].payload.body, /3-7 days/);
+    assert.match(sent[0].payload.body, /within the next 7 days/);
     assert.equal(sent[0].payload.url, "/dashboard.html");
     assert.equal(sent[0].options.TTL, 3600);
     assert.match(sent[1].payload.body, /1 product /);

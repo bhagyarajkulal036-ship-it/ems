@@ -15,7 +15,7 @@ function getNotificationWindow(now = new Date()) {
     const utcStartDate = new Date(Date.UTC(
         now.getUTCFullYear(),
         now.getUTCMonth(),
-        now.getUTCDate() + 3
+        now.getUTCDate() + 1
     ));
     const utcEndDate = new Date(Date.UTC(
         now.getUTCFullYear(),
@@ -90,7 +90,7 @@ async function sendExpiryNotifications(now = new Date()) {
         const productLabel = productCount === 1 ? "product" : "products";
         const payload = JSON.stringify({
             title: "Expiry reminder",
-            body: `You have ${productCount} ${productLabel} expiring in 3-7 days. Open the dashboard to review.`,
+            body: `You have ${productCount} ${productLabel} expiring within the next 7 days. Open the dashboard to review.`,
             url: "/dashboard.html"
         });
 
