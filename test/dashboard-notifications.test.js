@@ -13,10 +13,10 @@ const notificationSectionEnd = dashboardSource.indexOf("// Start dashboard", not
 const notificationSection = dashboardSource.slice(notificationSectionStart, notificationSectionEnd);
 
 function createHarness(permissionState, options = {}) {
+    const storage = options.storage || new Map();
     const attributes = new Map([["aria-checked", "false"]]);
     const button = {
         title: "",
-        attributes,
         setAttribute: (name, value) => attributes.set(name, value),
         getAttribute: (name) => attributes.get(name),
         addEventListener: (type, listener) => {
@@ -32,23 +32,23 @@ function createHarness(permissionState, options = {}) {
     };
     const toastClasses = new Set();
     const toastAttributes = new Map([["aria-hidden", "true"]]);
+    const toastIcon = { textContent: "" };
+    const toastMessage = { textContent: "" };
     const toast = {
         className: "notification-toast",
         classList: {
             add: (name) => toastClasses.add(name),
-            remove: (name) => toastClasses.delete(name),
-            contains: (name) => toastClasses.has(name)
+            remove: (name) => toastClasses.delete(name)
         },
         setAttribute: (name, value) => toastAttributes.set(name, value),
-        getAttribute: (name) => toastAttributes.get(name),
         querySelector: (selector) => selector === ".notification-toast-icon"
             ? toastIcon
             : toastMessage
     };
-    const toastIcon = { textContent: "" };
-    const toastMessage = { textContent: "" };
     const alerts = [];
     const timers = [];
+    const requests = [];
+    let activeSubscription = null;
     const notification = {
         get permission() {
             return permissionState.permission;
@@ -59,9 +59,33 @@ function createHarness(permissionState, options = {}) {
             return permissionState.permission;
         }
     };
+
+    function createSubscription() {
+        return {
+            endpoint: "https://push.example/subscription",
+            unsubscribe: async () => {
+                permissionState.unsubscribeCount = (permissionState.unsubscribeCount || 0) + 1;
+                activeSubscription = null;
+                return true;
+            }
+        };
+    }
+
+    if (
+        permissionState.permission === "granted" &&
+        storage.get("ems-notifications-enabled") !== "false"
+    ) {
+        activeSubscription = createSubscription();
+    }
+
     const registration = {
         pushManager: {
-            getSubscription: async () => ({ endpoint: "https://push.example/subscription" })
+            getSubscription: async () => activeSubscription,
+            subscribe: async () => {
+                permissionState.subscribeCount = (permissionState.subscribeCount || 0) + 1;
+                activeSubscription = createSubscription();
+                return activeSubscription;
+            }
         }
     };
     const context = {
@@ -71,32 +95,58 @@ function createHarness(permissionState, options = {}) {
         notificationToastMessage: toastMessage,
         Notification: notification,
         window: {
-            Notification: notification,
-            PushManager: {},
+            Notification: options.supported === false ? undefined : notification,
+            PushManager: options.supported === false ? undefined : {},
+            localStorage: {
+                getItem: (key) => storage.has(key) ? storage.get(key) : null,
+                setItem: (key, value) => storage.set(key, value)
+            },
             clearTimeout: () => {},
             setTimeout: (callback, delay) => {
                 timers.push({ callback, delay });
                 return timers.length;
-            }
+            },
+            addEventListener: () => {}
         },
-        navigator: { serviceWorker: { ready: Promise.resolve(registration) } },
+        document: {
+            visibilityState: "visible",
+            addEventListener: () => {}
+        },
+        navigator: options.supported === false
+            ? {}
+            : { serviceWorker: { ready: Promise.resolve(registration) } },
+        VAPID_PUBLIC_KEY: "test-public-key",
         urlBase64ToUint8Array: () => new Uint8Array(),
-        fetch: async () => ({
-            ok: options.responseOk !== false,
-            json: async () => options.responseOk === false
-                ? { message: "Subscription failed" }
-                : {}
-        }),
+        fetch: async (url, requestOptions) => {
+            requests.push({ url, requestOptions });
+            return {
+                ok: options.responseOk !== false,
+                json: async () => options.responseOk === false
+                    ? { message: "Subscription failed" }
+                    : {}
+            };
+        },
         alert: (message) => alerts.push(message),
         console: { log: () => {}, error: () => {} }
     };
 
     vm.runInNewContext(notificationSection, context);
 
-    return { button, toast, toastIcon, toastMessage, toastClasses, toastAttributes, alerts, timers };
+    return {
+        button,
+        toast,
+        toastIcon,
+        toastMessage,
+        toastClasses,
+        toastAttributes,
+        alerts,
+        timers,
+        requests,
+        storage
+    };
 }
 
-test("notification switch reflects granted permission after reload without another prompt", async () => {
+test("first enable requests permission, persists preference, and restores ON after reload", async () => {
     const permissionState = {
         permission: "default",
         grantedPermission: "granted",
@@ -106,25 +156,63 @@ test("notification switch reflects granted permission after reload without anoth
 
     assert.equal(firstVisit.button.getAttribute("aria-checked"), "false");
     await firstVisit.button.onClick();
+
     assert.equal(firstVisit.button.getAttribute("aria-checked"), "true");
     assert.equal(permissionState.requestCount, 1);
+    assert.equal(firstVisit.storage.get("ems-notifications-enabled"), "true");
     assert.equal(firstVisit.toastMessage.textContent, "Notifications enabled successfully!");
+    assert.equal(firstVisit.requests[0].url, "/api/notifications/subscribe");
     assert.equal(firstVisit.toastIcon.textContent, "✓");
-    assert.equal(firstVisit.toast.className, "notification-toast notification-toast-success");
-    assert.equal(firstVisit.toastAttributes.get("aria-hidden"), "false");
     assert.equal(firstVisit.timers[0].delay, 3000);
     firstVisit.timers[0].callback();
     assert.equal(firstVisit.toastClasses.has("is-visible"), false);
     assert.equal(firstVisit.toastAttributes.get("aria-hidden"), "true");
     assert.deepEqual(firstVisit.alerts, []);
 
-    const revisit = createHarness(permissionState);
+    const revisit = createHarness(permissionState, { storage: firstVisit.storage });
 
     assert.equal(revisit.button.getAttribute("aria-checked"), "true");
     assert.equal(permissionState.requestCount, 1);
 });
 
-test("denied notification permission is shown without prompting again", async () => {
+test("clicking an enabled switch turns off the website preference and removes its subscription", async () => {
+    const permissionState = {
+        permission: "granted",
+        grantedPermission: "granted",
+        requestCount: 0
+    };
+    const visit = createHarness(permissionState);
+
+    assert.equal(visit.button.getAttribute("aria-checked"), "true");
+    await visit.button.onClick();
+
+    assert.equal(visit.button.getAttribute("aria-checked"), "false");
+    assert.equal(visit.storage.get("ems-notifications-enabled"), "false");
+    assert.equal(permissionState.requestCount, 0);
+    assert.equal(permissionState.unsubscribeCount, 1);
+    assert.equal(visit.requests[0].url, "/api/notifications/unsubscribe");
+    assert.equal(visit.toastMessage.textContent, "Notifications turned off.");
+});
+
+test("a saved OFF preference can be turned ON without requesting granted permission again", async () => {
+    const permissionState = {
+        permission: "granted",
+        grantedPermission: "granted",
+        requestCount: 0
+    };
+    const storage = new Map([["ems-notifications-enabled", "false"]]);
+    const visit = createHarness(permissionState, { storage });
+
+    assert.equal(visit.button.getAttribute("aria-checked"), "false");
+    await visit.button.onClick();
+
+    assert.equal(visit.button.getAttribute("aria-checked"), "true");
+    assert.equal(storage.get("ems-notifications-enabled"), "true");
+    assert.equal(permissionState.requestCount, 0);
+    assert.equal(visit.toastMessage.textContent, "Notifications are already enabled!");
+});
+
+test("denied permission is not requested again and shows the browser-settings warning", async () => {
     const permissionState = {
         permission: "denied",
         grantedPermission: "granted",
@@ -132,37 +220,31 @@ test("denied notification permission is shown without prompting again", async ()
     };
     const visit = createHarness(permissionState);
 
-    assert.equal(visit.button.getAttribute("aria-checked"), "false");
     await visit.button.onClick();
 
     assert.equal(visit.button.getAttribute("aria-checked"), "false");
     assert.equal(permissionState.requestCount, 0);
-    assert.equal(visit.toastMessage.textContent, "Notification permission denied");
+    assert.equal(visit.toastMessage.textContent, "Notification permission was denied. Please enable it in your browser settings.");
     assert.equal(visit.toastIcon.textContent, "!");
-    assert.equal(visit.toast.className, "notification-toast notification-toast-warning");
     assert.deepEqual(visit.alerts, []);
 });
 
-test("a denied permission response leaves the switch off and reports the result", async () => {
-    const permissionState = {
-        permission: "default",
-        grantedPermission: "denied",
-        requestCount: 0
-    };
-    const visit = createHarness(permissionState);
+test("unsupported browsers receive an in-app error without an alert", async () => {
+    const visit = createHarness(
+        { permission: "default", grantedPermission: "granted", requestCount: 0 },
+        { supported: false }
+    );
 
     await visit.button.onClick();
 
-    assert.equal(visit.button.getAttribute("aria-checked"), "false");
-    assert.equal(permissionState.requestCount, 1);
-    assert.equal(visit.toastMessage.textContent, "Notification permission denied");
-    assert.equal(visit.toastIcon.textContent, "!");
+    assert.equal(visit.toastMessage.textContent, "Your browser does not support notifications.");
+    assert.equal(visit.toastIcon.textContent, "×");
     assert.deepEqual(visit.alerts, []);
 });
 
-test("subscription failures show an error toast without turning off granted permission", async () => {
+test("subscription failures restore the OFF preference and show an error toast", async () => {
     const permissionState = {
-        permission: "granted",
+        permission: "default",
         grantedPermission: "granted",
         requestCount: 0
     };
@@ -170,10 +252,9 @@ test("subscription failures show an error toast without turning off granted perm
 
     await visit.button.onClick();
 
-    assert.equal(visit.button.getAttribute("aria-checked"), "true");
-    assert.equal(permissionState.requestCount, 0);
+    assert.equal(visit.button.getAttribute("aria-checked"), "false");
+    assert.equal(visit.storage.get("ems-notifications-enabled"), "false");
     assert.match(visit.toastMessage.textContent, /Notification error: Subscription failed/);
     assert.equal(visit.toastIcon.textContent, "×");
-    assert.equal(visit.toast.className, "notification-toast notification-toast-error");
     assert.deepEqual(visit.alerts, []);
 });

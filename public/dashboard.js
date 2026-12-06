@@ -306,31 +306,7 @@ function urlBase64ToUint8Array(base64String) {
 
 
 // Enable Notifications
-function updateNotificationButtonState() {
-    if (!enableNotificationsBtn) {
-        return;
-    }
-
-    if (!("Notification" in window)) {
-        enableNotificationsBtn.setAttribute("aria-checked", "false");
-        return;
-    }
-
-    const permission = Notification.permission;
-    enableNotificationsBtn.setAttribute(
-        "aria-checked",
-        permission === "granted" ? "true" : "false"
-    );
-
-    if (permission === "granted") {
-        enableNotificationsBtn.title = "Notifications are enabled";
-    } else if (permission === "denied") {
-        enableNotificationsBtn.title = "Allow notifications in your browser settings";
-    } else {
-        enableNotificationsBtn.removeAttribute("title");
-    }
-}
-
+const notificationPreferenceStorageKey = "ems-notifications-enabled";
 let notificationToastTimeout;
 
 function showNotificationToast(message, type) {
@@ -358,37 +334,163 @@ function showNotificationToast(message, type) {
     }, 3000);
 }
 
+function readWebsiteNotificationPreference() {
+    try {
+        const savedPreference = window.localStorage.getItem(notificationPreferenceStorageKey);
+
+        if (savedPreference === "true") {
+            return true;
+        }
+        if (savedPreference === "false") {
+            return false;
+        }
+    } catch (error) {
+        console.error("Could not read notification preference:", error);
+        showNotificationToast("Could not read notification settings.", "error");
+    }
+
+    return "Notification" in window && Notification.permission === "granted";
+}
+
+function saveWebsiteNotificationPreference(enabled) {
+    try {
+        window.localStorage.setItem(
+            notificationPreferenceStorageKey,
+            enabled ? "true" : "false"
+        );
+        return true;
+    } catch (error) {
+        console.error("Could not save notification preference:", error);
+        showNotificationToast("Could not save notification settings.", "error");
+        return false;
+    }
+}
+
+let websiteNotificationsEnabled = readWebsiteNotificationPreference();
+
+function updateNotificationButtonState() {
+    if (!enableNotificationsBtn) {
+        return;
+    }
+
+    const permission = "Notification" in window ? Notification.permission : "unsupported";
+    const isEnabled = permission === "granted" && websiteNotificationsEnabled;
+    enableNotificationsBtn.setAttribute("aria-checked", isEnabled ? "true" : "false");
+
+    if (isEnabled) {
+        enableNotificationsBtn.title = "Notifications are enabled";
+    } else if (permission === "denied") {
+        enableNotificationsBtn.title = "Allow notifications in your browser settings";
+    } else if (permission === "granted") {
+        enableNotificationsBtn.title = "Notifications are turned off for this website";
+    } else {
+        enableNotificationsBtn.removeAttribute("title");
+    }
+}
+
+function setWebsiteNotificationsEnabled(enabled) {
+    const previousPreference = websiteNotificationsEnabled;
+    websiteNotificationsEnabled = enabled;
+    updateNotificationButtonState();
+
+    if (!saveWebsiteNotificationPreference(enabled)) {
+        websiteNotificationsEnabled = previousPreference;
+        updateNotificationButtonState();
+        return false;
+    }
+
+    return true;
+}
+
+async function postNotificationRequest(path, body, fallbackMessage) {
+    const response = await fetch(path, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify(body)
+    });
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(data.message || fallbackMessage);
+    }
+}
+
 updateNotificationButtonState();
+window.addEventListener("focus", updateNotificationButtonState);
+window.addEventListener("storage", (event) => {
+    if (event.key === notificationPreferenceStorageKey || event.key === null) {
+        websiteNotificationsEnabled = readWebsiteNotificationPreference();
+        updateNotificationButtonState();
+    }
+});
+document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+        updateNotificationButtonState();
+    }
+});
+
+let notificationToggleBusy = false;
 
 if (enableNotificationsBtn) {
 
     enableNotificationsBtn.addEventListener("click", async () => {
-    console.log("Enable Notifications button clicked");
+        if (notificationToggleBusy) {
+            return;
+        }
+
+        notificationToggleBusy = true;
 
         try {
             if (!("serviceWorker" in navigator) ||
                 !("PushManager" in window) ||
                 !("Notification" in window)) {
+                showNotificationToast("Your browser does not support notifications.", "error");
+                return;
+            }
+
+            const permission = Notification.permission;
+            const isEnabled = permission === "granted" && websiteNotificationsEnabled;
+
+            if (isEnabled) {
+                if (!setWebsiteNotificationsEnabled(false)) {
+                    return;
+                }
+
+                const registration = await navigator.serviceWorker.ready;
+                const subscription = await registration.pushManager.getSubscription();
+
+                if (subscription) {
+                    const endpoint = subscription.endpoint;
+                    await subscription.unsubscribe();
+                    await postNotificationRequest(
+                        "/api/notifications/unsubscribe",
+                        { endpoint },
+                        "Could not disable notifications"
+                    );
+                }
+
+                showNotificationToast("Notifications turned off.", "success");
+                return;
+            }
+
+            const permissionResult = permission === "default"
+                ? await Notification.requestPermission()
+                : permission;
+
+            if (permissionResult !== "granted") {
+                updateNotificationButtonState();
                 showNotificationToast(
-                    "Notifications are not supported in this browser.",
-                    "error"
+                    permissionResult === "denied"
+                        ? "Notification permission was denied. Please enable it in your browser settings."
+                        : "Notification permission was not granted.",
+                    "warning"
                 );
                 return;
             }
 
-            const permission = Notification.permission === "default"
-                ? await Notification.requestPermission()
-                : Notification.permission;
-
-            updateNotificationButtonState();
-
-            if (permission !== "granted") {
-                showNotificationToast(
-                    permission === "denied"
-                        ? "Notification permission denied"
-                        : "Notification permission was not granted",
-                    "warning"
-                );
+            if (!setWebsiteNotificationsEnabled(true)) {
                 return;
             }
 
@@ -403,25 +505,26 @@ if (enableNotificationsBtn) {
                 });
             }
 
-            const response = await fetch("/api/notifications/subscribe", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({ subscription })
-            });
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(data.message || "Subscription failed");
-            }
-
-            showNotificationToast("Notifications enabled successfully!", "success");
+            await postNotificationRequest(
+                "/api/notifications/subscribe",
+                { subscription },
+                "Subscription failed"
+            );
+            showNotificationToast(
+                permission === "granted"
+                    ? "Notifications are already enabled!"
+                    : "Notifications enabled successfully!",
+                "success"
+            );
 
         } catch (error) {
             console.error("Notification Error:", error);
+            if (Notification.permission === "granted" && websiteNotificationsEnabled) {
+                setWebsiteNotificationsEnabled(false);
+            }
             showNotificationToast("Notification error: " + error.message, "error");
+        } finally {
+            notificationToggleBusy = false;
         }
     });
 }
@@ -822,9 +925,9 @@ async function scanProductDates(image) {
                 "#b00020"
             );
         } else {
-            showScanMessage("", "");
-            window.alert(
-                "Could not identify labeled manufacturing and expiry dates. Try a clearer image or enter them manually."
+            showScanMessage(
+                "Could not identify labeled manufacturing and expiry dates. Try a clearer image or enter them manually.",
+                "#b00020"
             );
         }
     } catch (error) {

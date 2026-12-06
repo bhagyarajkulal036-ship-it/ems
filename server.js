@@ -252,6 +252,34 @@ app.post("/api/notifications/subscribe", requireLogin, async (req, res) => {
     }
 });
 
+app.post("/api/notifications/unsubscribe", requireLogin, async (req, res) => {
+    try {
+        const endpoint = req.body.endpoint;
+
+        if (typeof endpoint !== "string" || !endpoint) {
+            return res.status(400).json({
+                message: "Invalid notification endpoint"
+            });
+        }
+
+        await db.query(`
+            DELETE FROM push_subscriptions
+            WHERE user_id = $1 AND subscription::jsonb ->> 'endpoint' = $2
+        `, [req.session.userId, endpoint]);
+
+        res.json({
+            message: "Notifications disabled successfully"
+        });
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            message: "Could not remove notification subscription"
+        });
+    }
+});
+
 // Get logged-in user's details
 app.get("/api/me", requireLogin, (req, res) => {
     res.json({
