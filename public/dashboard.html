@@ -93,23 +93,11 @@
 
         <div class="settings-panel" id="settingsPanel" hidden>
             <div class="notification-container">
-                <button type="button" id="enableNotificationsBtn">
-                    <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        aria-hidden="true"
-                    >
-                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
-                        <path d="M10 21h4"/>
-                    </svg>
-                    <span>Enable Notifications</span>
+                <button type="button" id="enableNotificationsBtn" role="switch" aria-checked="false" aria-label="Enable Notifications">
+                    <span class="notification-toggle-track" aria-hidden="true">
+                        <span class="notification-toggle-thumb"></span>
+                    </span>
+                    <span class="notification-toggle-label">Enable Notifications</span>
                 </button>
             </div>
             <p class="notification-description">
@@ -118,6 +106,11 @@
         </div>
 
     </aside>
+
+    <div id="notificationToast" class="notification-toast" role="status" aria-live="polite" aria-atomic="true" aria-hidden="true">
+        <span class="notification-toast-icon" aria-hidden="true"></span>
+        <span class="notification-toast-message"></span>
+    </div>
 
     <!-- Main Content -->
     <main class="main-content">

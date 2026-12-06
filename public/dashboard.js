@@ -1,4 +1,11 @@
 const enableNotificationsBtn = document.getElementById("enableNotificationsBtn");
+const notificationToast = document.getElementById("notificationToast");
+const notificationToastIcon = notificationToast
+    ? notificationToast.querySelector(".notification-toast-icon")
+    : null;
+const notificationToastMessage = notificationToast
+    ? notificationToast.querySelector(".notification-toast-message")
+    : null;
 
 // Replace this with your actual VAPID PUBLIC KEY
 const VAPID_PUBLIC_KEY = "BEl_xDVfZ48yOjFBGNMGRT0rVkPh9vW8ZON93PbDo_Sb3Siiy-4wJImTm__bOTdLWPUJPqgu944kzQVeZ0rLrlg";
@@ -299,6 +306,60 @@ function urlBase64ToUint8Array(base64String) {
 
 
 // Enable Notifications
+function updateNotificationButtonState() {
+    if (!enableNotificationsBtn) {
+        return;
+    }
+
+    if (!("Notification" in window)) {
+        enableNotificationsBtn.setAttribute("aria-checked", "false");
+        return;
+    }
+
+    const permission = Notification.permission;
+    enableNotificationsBtn.setAttribute(
+        "aria-checked",
+        permission === "granted" ? "true" : "false"
+    );
+
+    if (permission === "granted") {
+        enableNotificationsBtn.title = "Notifications are enabled";
+    } else if (permission === "denied") {
+        enableNotificationsBtn.title = "Allow notifications in your browser settings";
+    } else {
+        enableNotificationsBtn.removeAttribute("title");
+    }
+}
+
+let notificationToastTimeout;
+
+function showNotificationToast(message, type) {
+    if (!notificationToast || !notificationToastIcon || !notificationToastMessage) {
+        console.error("Notification toast is unavailable.");
+        return;
+    }
+
+    const icons = {
+        success: "✓",
+        warning: "!",
+        error: "×"
+    };
+
+    notificationToast.className = `notification-toast notification-toast-${type}`;
+    notificationToastIcon.textContent = icons[type];
+    notificationToastMessage.textContent = message;
+    notificationToast.setAttribute("aria-hidden", "false");
+    notificationToast.classList.add("is-visible");
+
+    window.clearTimeout(notificationToastTimeout);
+    notificationToastTimeout = window.setTimeout(() => {
+        notificationToast.classList.remove("is-visible");
+        notificationToast.setAttribute("aria-hidden", "true");
+    }, 3000);
+}
+
+updateNotificationButtonState();
+
 if (enableNotificationsBtn) {
 
     enableNotificationsBtn.addEventListener("click", async () => {
@@ -306,15 +367,28 @@ if (enableNotificationsBtn) {
 
         try {
             if (!("serviceWorker" in navigator) ||
-                !("PushManager" in window)) {
-                alert("Notifications are not supported in this browser.");
+                !("PushManager" in window) ||
+                !("Notification" in window)) {
+                showNotificationToast(
+                    "Notifications are not supported in this browser.",
+                    "error"
+                );
                 return;
             }
 
-            const permission = await Notification.requestPermission();
+            const permission = Notification.permission === "default"
+                ? await Notification.requestPermission()
+                : Notification.permission;
+
+            updateNotificationButtonState();
 
             if (permission !== "granted") {
-                alert("Please allow notifications.");
+                showNotificationToast(
+                    permission === "denied"
+                        ? "Notification permission denied"
+                        : "Notification permission was not granted",
+                    "warning"
+                );
                 return;
             }
 
@@ -343,13 +417,11 @@ if (enableNotificationsBtn) {
                 throw new Error(data.message || "Subscription failed");
             }
 
-            alert("Notifications enabled successfully!");
-
-            enableNotificationsBtn.innerHTML = "✓ Notifications Enabled";
+            showNotificationToast("Notifications enabled successfully!", "success");
 
         } catch (error) {
             console.error("Notification Error:", error);
-            alert("Notification error: " + error.message);
+            showNotificationToast("Notification error: " + error.message, "error");
         }
     });
 }

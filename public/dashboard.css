@@ -416,7 +416,7 @@ tr:hover td {
     background: #7e57c2;
     box-shadow: none;
 }
-/* Notification Button */
+/* Notification Settings */
 .notification-container {
     margin: 0;
     display: flex;
@@ -427,26 +427,56 @@ tr:hover td {
     display: inline-flex;
     align-items: center;
     justify-content: flex-start;
-    gap: 8px;
+    gap: 10px;
     width: 100%;
-    padding: 10px 8px;
-    background-color: #7550a6;
-    color: white;
+    min-height: 36px;
+    padding: 6px 8px;
+    background: transparent;
+    color: #3f3566;
     border: none;
-    border-radius: 8px;
     font-size: 13px;
     font-weight: bold;
     cursor: pointer;
-    transition: 0.3s;
 }
 
 #enableNotificationsBtn:hover {
-    background-color: #7550a6;
+    background: transparent;
 }
 
-#enableNotificationsBtn svg {
-    width: 20px;
-    height: 20px;
+#enableNotificationsBtn:focus-visible {
+    outline: 2px solid #7550a6;
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+.notification-toggle-track {
+    position: relative;
+    flex: 0 0 42px;
+    width: 42px;
+    height: 24px;
+    border-radius: 999px;
+    background: #4b5563;
+    transition: background-color 0.2s ease;
+}
+
+.notification-toggle-thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+    transition: transform 0.22s ease;
+}
+
+#enableNotificationsBtn[aria-checked="true"] .notification-toggle-thumb {
+    transform: translateX(18px);
+}
+
+.notification-toggle-label {
+    line-height: 1.2;
 }
 
 .notification-description {
@@ -454,6 +484,76 @@ tr:hover td {
     color: #666;
     font-size: 12px;
     line-height: 1.4;
+}
+
+.notification-toast {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: max-content;
+    max-width: min(380px, calc(100vw - 40px));
+    padding: 13px 16px;
+    color: #252525;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 8px 28px rgba(25, 20, 40, 0.18);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px);
+    transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s linear 0.2s;
+}
+
+.notification-toast.is-visible {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+    transition-delay: 0s;
+}
+
+.notification-toast-icon {
+    display: inline-flex;
+    flex: 0 0 24px;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.notification-toast-success .notification-toast-icon {
+    color: #176b3a;
+    background: #e4f5ea;
+}
+
+.notification-toast-warning .notification-toast-icon {
+    color: #875600;
+    background: #fff2d6;
+}
+
+.notification-toast-error .notification-toast-icon {
+    color: #a52c2c;
+    background: #fde8e8;
+}
+
+.notification-toast-message {
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+@media (max-width: 768px) {
+    .notification-toast {
+        top: 12px;
+        right: 12px;
+        left: 12px;
+        width: auto;
+        max-width: none;
+    }
 }
 
 .topbar-actions {
