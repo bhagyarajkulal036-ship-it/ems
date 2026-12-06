@@ -7,7 +7,10 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const db = require("./db");
-const { startDailyMaintenanceSchedule } = require("./notifications");
+const {
+    startDailyMaintenanceSchedule,
+    startScheduledPushNotificationSchedule
+} = require("./notifications");
 const webpush = require("web-push");
 
 const app = express();
@@ -410,6 +413,7 @@ if (require.main === module) {
         .then(() => {
             app.listen(PORT, () => {
                 startDailyMaintenanceSchedule();
+                startScheduledPushNotificationSchedule();
                 console.log(`Server running on port ${PORT}`);
             });
         })

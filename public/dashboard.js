@@ -417,6 +417,17 @@ async function postNotificationRequest(path, body, fallbackMessage) {
     }
 }
 
+function getNotificationErrorMessage(error) {
+    if (
+        error.name === "AbortError" &&
+        /registration failed - permission denied/i.test(error.message)
+    ) {
+        return "Chrome Incognito blocks push notifications. Open Data EMS in a regular browser window.";
+    }
+
+    return "Notification error: " + error.message;
+}
+
 updateNotificationButtonState();
 window.addEventListener("focus", updateNotificationButtonState);
 window.addEventListener("storage", (event) => {
@@ -522,7 +533,7 @@ if (enableNotificationsBtn) {
             if (Notification.permission === "granted" && websiteNotificationsEnabled) {
                 setWebsiteNotificationsEnabled(false);
             }
-            showNotificationToast("Notification error: " + error.message, "error");
+            showNotificationToast(getNotificationErrorMessage(error), "error");
         } finally {
             notificationToggleBusy = false;
         }

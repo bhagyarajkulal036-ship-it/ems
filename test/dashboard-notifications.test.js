@@ -83,6 +83,9 @@ function createHarness(permissionState, options = {}) {
             getSubscription: async () => activeSubscription,
             subscribe: async () => {
                 permissionState.subscribeCount = (permissionState.subscribeCount || 0) + 1;
+                if (options.subscribeError) {
+                    throw options.subscribeError;
+                }
                 activeSubscription = createSubscription();
                 return activeSubscription;
             }
@@ -257,4 +260,24 @@ test("subscription failures restore the OFF preference and show an error toast",
     assert.match(visit.toastMessage.textContent, /Notification error: Subscription failed/);
     assert.equal(visit.toastIcon.textContent, "×");
     assert.deepEqual(visit.alerts, []);
+});
+
+test("Chrome Incognito push registration failures explain the browser limitation", async () => {
+    const permissionState = {
+        permission: "granted",
+        grantedPermission: "granted",
+        requestCount: 0
+    };
+    const subscribeError = new Error("Registration failed - permission denied");
+    subscribeError.name = "AbortError";
+    const visit = createHarness(permissionState, {
+        storage: new Map([["ems-notifications-enabled", "false"]]),
+        subscribeError
+    });
+
+    await visit.button.onClick();
+
+    assert.equal(permissionState.requestCount, 0);
+    assert.equal(visit.button.getAttribute("aria-checked"), "false");
+    assert.equal(visit.toastMessage.textContent, "Chrome Incognito blocks push notifications. Open Data EMS in a regular browser window.");
 });

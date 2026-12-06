@@ -1,4 +1,4 @@
-const CACHE_NAME = "ems-v2";
+const CACHE_NAME = "ems-v3";
 
 const FILES = [
     "./login.html",
@@ -6,7 +6,8 @@ const FILES = [
     "./dashboard.html",
     "./dashboard.js",
     "./style.css",
-    "./dashboard.css"
+    "./dashboard.css",
+    "./icon-192.png"
 ];
 
 self.addEventListener("install", event => {
@@ -44,10 +45,12 @@ self.addEventListener("push", event => {
     }
 
     event.waitUntil(
-        self.registration.showNotification(payload.title || "Expiry reminder", {
+        self.registration.showNotification(payload.title || "Data EMS", {
             body: payload.body || "You have products to review.",
-            icon: "./icon-192.png",
-            badge: "./icon-192.png",
+            icon: payload.icon || "./icon-192.png",
+            badge: payload.badge || "./icon-192.png",
+            tag: payload.tag || "",
+            renotify: false,
             data: { url: payload.url || "/dashboard.html" }
         })
     );
