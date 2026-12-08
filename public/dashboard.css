@@ -672,10 +672,67 @@ tr:hover td {
 }
 
 .scan-message {
-    margin: 0 0 16px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0 0 20px;
+    padding: 14px 16px;
     font-size: 14px;
+    line-height: 1.5;
+    border: 1px solid transparent;
+    border-left-width: 4px;
+    border-radius: 12px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 6px 18px rgba(28, 17, 47, 0.1);
 }
 
 .scan-message:empty {
     display: none;
+}
+
+.scan-message--progress {
+    color: #60428a;
+    background: rgba(238, 234, 250, 0.94);
+    border-color: rgba(117, 80, 166, 0.28);
+    border-left-color: #7550a6;
+}
+
+.scan-message--progress::before {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    border: 2px solid rgba(117, 80, 166, 0.25);
+    border-top-color: #7550a6;
+    border-radius: 50%;
+    content: "";
+    animation: scan-message-spin 0.8s linear infinite;
+}
+
+.scan-message--success {
+    color: #176b3a;
+    background: rgba(228, 245, 234, 0.94);
+    border-color: rgba(23, 107, 58, 0.2);
+    border-left-color: #23834c;
+}
+
+.scan-message--warning {
+    color: #875600;
+    background: rgba(255, 242, 214, 0.96);
+    border-color: rgba(135, 86, 0, 0.2);
+    border-left-color: #c08316;
+}
+
+.scan-message--error {
+    color: #a52c2c;
+    background: rgba(253, 232, 232, 0.96);
+    border-color: rgba(165, 44, 44, 0.2);
+    border-left-color: #b93636;
+}
+
+@keyframes scan-message-spin {
+    to {
+        transform: rotate(360deg);
+    }
 }

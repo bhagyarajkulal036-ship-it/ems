@@ -566,6 +566,7 @@ const captureDateBtn = document.getElementById("captureDateBtn");
 const uploadDateImageBtn = document.getElementById("uploadDateImageBtn");
 const closeDateScannerBtn = document.getElementById("closeDateScannerBtn");
 const scanMessage = document.getElementById("scanMessage");
+let scanMessageTimeout = null;
 let cameraStream = null;
 
 const MONTH_PATTERN = "(?:JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUN(?:E)?|JUL(?:Y)?|AUG(?:UST)?|SEP(?:T(?:EMBER)?)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)";
@@ -607,9 +608,19 @@ function stopCameraStream() {
     cameraPreview.srcObject = null;
 }
 
-function showScanMessage(text, color) {
+function showScanMessage(text, type) {
+    window.clearTimeout(scanMessageTimeout);
     scanMessage.textContent = text;
-    scanMessage.style.color = color;
+    scanMessage.className = "scan-message scan-message--" + type;
+    scanMessage.setAttribute("aria-busy", String(type === "progress"));
+
+    if (type !== "progress") {
+        scanMessageTimeout = window.setTimeout(() => {
+            scanMessage.textContent = "";
+            scanMessage.className = "scan-message";
+            scanMessage.removeAttribute("aria-busy");
+        }, 30000);
+    }
 }
 
 function cameraErrorMessage(error) {
@@ -888,7 +899,7 @@ async function prepareImageForOcr(image) {
 }
 
 async function scanProductDates(image) {
-    showScanMessage("Reading product dates... Please wait.", "#7550a6");
+    showScanMessage("Reading product dates... Please wait.", "progress");
 
     try {
         if (typeof Tesseract === "undefined") {
@@ -901,7 +912,7 @@ async function scanProductDates(image) {
                 if (progress.status === "recognizing text" && progress.progress) {
                     showScanMessage(
                         "Reading product dates... " + Math.round(progress.progress * 100) + "%",
-                        "#7550a6"
+                        "progress"
                     );
                 }
             }
@@ -923,7 +934,7 @@ async function scanProductDates(image) {
             showScanMessage(
                 "Detected manufacturing date " + manufacturingDate +
                 " and expiry date " + expiryDateValue + ". Please verify them.",
-                "green"
+                "success"
             );
         } else if (manufacturingDate || expiryDateValue) {
             const foundDate = manufacturingDate
@@ -933,17 +944,17 @@ async function scanProductDates(image) {
             showScanMessage(
                 "Detected " + foundDate + ". Could not find the " + missingDate +
                 " date; please enter it manually.",
-                "#b00020"
+                "warning"
             );
         } else {
             showScanMessage(
                 "Could not identify labeled manufacturing and expiry dates. Try a clearer image or enter them manually.",
-                "#b00020"
+                "error"
             );
         }
     } catch (error) {
         console.error("Camera OCR Error:", error);
-        showScanMessage(error.message || "Unable to read the image. Please try again.", "#b00020");
+        showScanMessage(error.message || "Unable to read the image. Please try again.", "error");
     }
 }
 
