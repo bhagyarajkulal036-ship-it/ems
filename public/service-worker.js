@@ -1,4 +1,4 @@
-const CACHE_NAME = "ems-v5";
+const CACHE_NAME = "ems-v6";
 
 const FILES = [
     "./login.html",
@@ -7,6 +7,7 @@ const FILES = [
     "./dashboard.js",
     "./date-scanner-utils.js",
     "./offline-reminder-utils.js",
+    "./product-status-utils.js",
     "./style.css",
     "./dashboard.css",
     "./icon-192.png"

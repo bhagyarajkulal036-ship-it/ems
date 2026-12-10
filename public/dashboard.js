@@ -201,14 +201,14 @@ settingsBtn.addEventListener("click", () => {
 
 
 // Display products in a table
-function displayProducts(products, table) {
+function displayProducts(products, table, includeStatus = false) {
 
     table.innerHTML = "";
 
     if (products.length === 0) {
         table.innerHTML = `
             <tr>
-                <td colspan="5">No products added yet.</td>
+                <td colspan="${includeStatus ? 6 : 5}">No products added yet.</td>
             </tr>
         `;
         return;
@@ -231,6 +231,16 @@ function displayProducts(products, table) {
             cell.textContent = value;
             row.appendChild(cell);
         });
+
+        if (includeStatus) {
+            const status = ProductStatusUtils.getExpiryStatus(product.expiry_date);
+            const statusCell = document.createElement("td");
+            const statusBadge = document.createElement("span");
+            statusBadge.className = "product-status product-status--" + status.key;
+            statusBadge.textContent = status.label;
+            statusCell.appendChild(statusBadge);
+            row.appendChild(statusCell);
+        }
 
         table.appendChild(row);
     });
@@ -260,7 +270,7 @@ async function loadProducts() {
         currentInventoryData = data;
         saveOfflineInventory(data);
         displayProducts(data.dashboardProducts, dashboardTable);
-        displayProducts(data.products, inventoryTable);
+        displayProducts(data.products, inventoryTable, true);
         message.textContent = "";
         return data;
 
@@ -273,7 +283,7 @@ async function loadProducts() {
                 }
                 currentInventoryData = cachedData;
                 displayProducts(cachedData.dashboardProducts, dashboardTable);
-                displayProducts(cachedData.products, inventoryTable);
+                displayProducts(cachedData.products, inventoryTable, true);
                 message.textContent = navigator.onLine === false
                     ? "Offline: showing saved inventory. Changes need an internet connection."
                     : "Could not sync inventory; showing saved data. Changes need an internet connection.";

@@ -312,6 +312,10 @@ table {
     overflow: hidden;
 }
 
+#inventorySection table {
+    min-width: 680px;
+}
+
 th,
 td {
     padding: 15px;
@@ -322,6 +326,36 @@ td {
 th {
     background: #e5def5;
     color: #65439a;
+}
+
+.product-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.product-status--expired {
+    color: #a52c2c;
+    background: #fde8e8;
+}
+
+.product-status--soon {
+    color: #875600;
+    background: #fff2d6;
+}
+
+.product-status--safe {
+    color: #176b3a;
+    background: #e4f5ea;
+}
+
+.product-status--unknown {
+    color: #60428a;
+    background: #e5def5;
 }
 
 tr:hover td {
