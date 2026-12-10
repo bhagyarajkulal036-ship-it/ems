@@ -101,7 +101,7 @@
                 </button>
             </div>
             <p class="notification-description">
-                Daily at 09:00 UTC while an item is 3-7 days from expiry. Expired items are removed after 7 days.
+                Daily at 09:00 UTC for items expiring within 1-7 days. If the PWA is open offline, it checks for missed reminders when you reconnect. No alert appears while offline.
             </p>
         </div>
 
@@ -249,6 +249,8 @@
         </section>
 
     </main>
+    <script src="date-scanner-utils.js"></script>
+    <script src="offline-reminder-utils.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
     <script src="dashboard.js"></script>
     <script>

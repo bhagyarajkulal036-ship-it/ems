@@ -32,6 +32,85 @@ const inventoryTable = document.getElementById("inventoryTable");
 
 const message = document.getElementById("message");
 const logoutBtn = document.getElementById("logoutBtn");
+const offlineUsernameStorageKey = "ems-offline-username";
+let currentUsername = null;
+let currentInventoryData = null;
+
+function getOfflineInventoryStorageKey(username) {
+    return "ems-offline-inventory:" + encodeURIComponent(username);
+}
+
+function getOfflineReminderStorageKey(username) {
+    return "ems-offline-reminder:" + encodeURIComponent(username);
+}
+
+function saveOfflineUsername(username) {
+    try {
+        window.localStorage.setItem(offlineUsernameStorageKey, username);
+    } catch (error) {
+        console.error("Could not save offline account information:", error);
+    }
+}
+
+function readOfflineInventory(username) {
+    try {
+        const serializedInventory = window.localStorage.getItem(
+            getOfflineInventoryStorageKey(username)
+        );
+        if (!serializedInventory) return null;
+
+        const data = JSON.parse(serializedInventory);
+        if (!data ||
+            !Array.isArray(data.products) ||
+            !Array.isArray(data.dashboardProducts)
+        ) {
+            throw new Error("Saved inventory has an invalid format.");
+        }
+
+        return data;
+    } catch (error) {
+        console.error("Could not read saved offline inventory:", error);
+        return null;
+    }
+}
+
+function saveOfflineInventory(data) {
+    if (!currentUsername) return;
+
+    try {
+        window.localStorage.setItem(
+            getOfflineInventoryStorageKey(currentUsername),
+            JSON.stringify(data)
+        );
+    } catch (error) {
+        console.error("Could not save offline inventory:", error);
+    }
+}
+
+function markOfflineReminderPending() {
+    if (!currentUsername) return;
+
+    try {
+        const key = getOfflineReminderStorageKey(currentUsername);
+        if (!window.localStorage.getItem(key)) {
+            window.localStorage.setItem(key, String(Date.now()));
+        }
+    } catch (error) {
+        console.error("Could not record the offline reminder state:", error);
+    }
+}
+
+function clearOfflineUserData(username) {
+    try {
+        window.localStorage.removeItem(getOfflineInventoryStorageKey(username));
+        window.localStorage.removeItem(getOfflineReminderStorageKey(username));
+        if (window.localStorage.getItem(offlineUsernameStorageKey) === username) {
+            window.localStorage.removeItem(offlineUsernameStorageKey);
+        }
+    } catch (error) {
+        console.error("Could not clear saved offline account data:", error);
+    }
+}
 
 
 // Check whether user is logged in
@@ -44,9 +123,27 @@ async function checkLogin() {
             return false;
         }
 
+        const user = await response.json();
+        if (!user || typeof user.username !== "string" || !user.username) {
+            throw new Error("The signed-in account could not be identified.");
+        }
+
+        currentUsername = user.username;
+        saveOfflineUsername(currentUsername);
         return true;
 
     } catch (error) {
+        try {
+            const cachedUsername = window.localStorage.getItem(offlineUsernameStorageKey);
+            if (cachedUsername && readOfflineInventory(cachedUsername)) {
+                currentUsername = cachedUsername;
+                markOfflineReminderPending();
+                return true;
+            }
+        } catch (storageError) {
+            console.error("Could not restore the offline account:", storageError);
+        }
+
         window.location.href = "/";
         return false;
     }
@@ -148,7 +245,7 @@ async function loadProducts() {
 
         if (response.status === 401) {
             window.location.href = "/";
-            return;
+            return null;
         }
 
         const data = await response.json();
@@ -156,12 +253,36 @@ async function loadProducts() {
         if (!response.ok) {
             throw new Error(data.message || "Could not load inventory");
         }
+        if (!Array.isArray(data.products) || !Array.isArray(data.dashboardProducts)) {
+            throw new Error("The server returned invalid inventory data.");
+        }
 
+        currentInventoryData = data;
+        saveOfflineInventory(data);
         displayProducts(data.dashboardProducts, dashboardTable);
         displayProducts(data.products, inventoryTable);
+        message.textContent = "";
+        return data;
 
     } catch (error) {
+        if (currentUsername) {
+            const cachedData = readOfflineInventory(currentUsername);
+            if (cachedData) {
+                if (navigator.onLine !== false) {
+                    console.error("Could not load live inventory; showing saved data:", error);
+                }
+                currentInventoryData = cachedData;
+                displayProducts(cachedData.dashboardProducts, dashboardTable);
+                displayProducts(cachedData.products, inventoryTable);
+                message.textContent = navigator.onLine === false
+                    ? "Offline: showing saved inventory. Changes need an internet connection."
+                    : "Could not sync inventory; showing saved data. Changes need an internet connection.";
+                return cachedData;
+            }
+        }
+
         message.textContent = error.message;
+        return null;
     }
 }
 
@@ -239,14 +360,20 @@ productForm.addEventListener("reset", () => {
 logoutBtn.addEventListener("click", async () => {
 
     try {
-        await fetch("/api/logout", {
+        const response = await fetch("/api/logout", {
             method: "POST"
         });
+        if (!response.ok) {
+            throw new Error("The server could not end this session.");
+        }
 
+        if (currentUsername) {
+            clearOfflineUserData(currentUsername);
+        }
         window.location.href = "/";
 
     } catch (error) {
-        message.textContent = "Logout failed. Please try again.";
+        message.textContent = "Logout failed: " + error.message;
     }
 });
 // Refresh button
@@ -283,6 +410,13 @@ document.getElementById("clearBtn").addEventListener("click", async () => {
         }
 
         dashboardTable.innerHTML = "";
+        if (currentInventoryData) {
+            currentInventoryData = {
+                ...currentInventoryData,
+                dashboardProducts: []
+            };
+            saveOfflineInventory(currentInventoryData);
+        }
         message.textContent = "";
     } catch (error) {
         message.textContent = error.message;
@@ -436,9 +570,73 @@ window.addEventListener("storage", (event) => {
         updateNotificationButtonState();
     }
 });
+
+let offlineReminderBusy = false;
+
+async function processOfflineReminder(refreshInventory) {
+    if (!navigator.onLine || !currentUsername || offlineReminderBusy) return;
+
+    const reminderKey = getOfflineReminderStorageKey(currentUsername);
+    try {
+        if (!window.localStorage.getItem(reminderKey)) return;
+    } catch (error) {
+        console.error("Could not read the pending offline reminder:", error);
+        return;
+    }
+
+    offlineReminderBusy = true;
+    try {
+        const inventory = refreshInventory
+            ? await loadProducts()
+            : currentInventoryData || readOfflineInventory(currentUsername);
+        if (!inventory) return;
+
+        const expiringProducts = OfflineReminderUtils.getExpiryReminderProducts(
+            inventory.products
+        );
+        if (
+            expiringProducts.length > 0 &&
+            websiteNotificationsEnabled &&
+            "Notification" in window &&
+            Notification.permission === "granted"
+        ) {
+            if (!("serviceWorker" in navigator)) {
+                throw new Error("Service workers are unavailable in this browser.");
+            }
+
+            const registration = await navigator.serviceWorker.ready;
+            const productLabel = expiringProducts.length === 1 ? "product" : "products";
+            await registration.showNotification("Expiry reminder", {
+                body: `You have ${expiringProducts.length} ${productLabel} expiring within the next 7 days. Open the dashboard to review.`,
+                icon: "/icon-192.png",
+                badge: "/icon-192.png",
+                tag: "expiry-reminder",
+                renotify: false,
+                data: { url: "/dashboard.html" }
+            });
+        }
+
+        window.localStorage.removeItem(reminderKey);
+    } catch (error) {
+        console.error("Could not deliver the missed expiry reminder:", error);
+        showNotificationToast("Could not display the missed expiry reminder.", "error");
+    } finally {
+        offlineReminderBusy = false;
+    }
+}
+
+window.addEventListener("offline", markOfflineReminderPending);
+window.addEventListener("online", () => {
+    processOfflineReminder(true).catch((error) => {
+        console.error("Could not process the missed expiry reminder:", error);
+    });
+});
 document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
         updateNotificationButtonState();
+        processOfflineReminder(true).catch((error) => {
+            console.error("Could not process the missed expiry reminder:", error);
+        });
     }
 });
 
@@ -549,7 +747,8 @@ if (enableNotificationsBtn) {
     const loggedIn = await checkLogin();
 
     if (loggedIn) {
-        loadProducts();
+        await loadProducts();
+        await processOfflineReminder(false);
     }
 
 })();
@@ -850,17 +1049,25 @@ function findLabelledDate(lines, dateType) {
     return null;
 }
 
-async function prepareImageForOcr(image) {
+async function prepareImageForOcr(image, crop) {
     if (typeof createImageBitmap !== "function") {
         return image;
     }
 
     const bitmap = await createImageBitmap(image);
-    const largestDimension = Math.max(bitmap.width, bitmap.height);
+    const sourceX = crop ? Math.round(bitmap.width * crop.left) : 0;
+    const sourceY = crop ? Math.round(bitmap.height * crop.top) : 0;
+    const sourceWidth = crop
+        ? Math.round(bitmap.width * crop.width)
+        : bitmap.width;
+    const sourceHeight = crop
+        ? Math.round(bitmap.height * crop.height)
+        : bitmap.height;
+    const largestDimension = Math.max(sourceWidth, sourceHeight);
     const scale = Math.min(3, 2200 / largestDimension);
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.width = Math.max(1, Math.round(sourceWidth * scale));
+    canvas.height = Math.max(1, Math.round(sourceHeight * scale));
 
     try {
         const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -870,17 +1077,63 @@ async function prepareImageForOcr(image) {
 
         context.fillStyle = "#ffffff";
         context.fillRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        context.drawImage(
+            bitmap,
+            sourceX,
+            sourceY,
+            sourceWidth,
+            sourceHeight,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+        );
 
         const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+        const grayscale = new Uint8Array(canvas.width * canvas.height);
+        const histogram = crop ? new Uint32Array(256) : null;
         for (let index = 0; index < imageData.data.length; index += 4) {
-            const gray = imageData.data[index] * 0.299 +
+            const gray = Math.round(imageData.data[index] * 0.299 +
                 imageData.data[index + 1] * 0.587 +
-                imageData.data[index + 2] * 0.114;
-            const contrast = Math.max(0, Math.min(255, (gray - 128) * 1.5 + 128));
-            imageData.data[index] = contrast;
-            imageData.data[index + 1] = contrast;
-            imageData.data[index + 2] = contrast;
+                imageData.data[index + 2] * 0.114);
+            const pixelIndex = index / 4;
+            grayscale[pixelIndex] = gray;
+            if (histogram) histogram[gray]++;
+        }
+
+        let equalizedValues = null;
+        if (histogram) {
+            let highestValueCount = 0;
+            for (let gray = histogram.length - 1; gray >= 0; gray--) {
+                if (histogram[gray]) {
+                    highestValueCount = histogram[gray];
+                    break;
+                }
+            }
+            const step = Math.floor((grayscale.length - highestValueCount) / 255);
+            equalizedValues = new Uint8Array(256);
+            if (step) {
+                let cumulative = Math.floor(step / 2);
+                for (let gray = 0; gray < equalizedValues.length; gray++) {
+                    equalizedValues[gray] = Math.floor(cumulative / step);
+                    cumulative += histogram[gray];
+                }
+            } else {
+                for (let gray = 0; gray < equalizedValues.length; gray++) {
+                    equalizedValues[gray] = gray;
+                }
+            }
+        }
+
+        for (let pixelIndex = 0; pixelIndex < grayscale.length; pixelIndex++) {
+            const index = pixelIndex * 4;
+            const gray = grayscale[pixelIndex];
+            const value = equalizedValues
+                ? equalizedValues[gray]
+                : Math.max(0, Math.min(255, (gray - 128) * 1.5 + 128));
+            imageData.data[index] = value;
+            imageData.data[index + 1] = value;
+            imageData.data[index + 2] = value;
         }
         context.putImageData(imageData, 0, 0);
     } finally {
@@ -906,8 +1159,7 @@ async function scanProductDates(image) {
             throw new Error("The text recognition service did not load. Check your internet connection and try again.");
         }
 
-        const preparedImage = await prepareImageForOcr(image);
-        const result = await Tesseract.recognize(preparedImage, "eng", {
+        const recognizeOptions = {
             logger: (progress) => {
                 if (progress.status === "recognizing text" && progress.progress) {
                     showScanMessage(
@@ -916,31 +1168,53 @@ async function scanProductDates(image) {
                     );
                 }
             }
-        });
+        };
+        const preparedImage = await prepareImageForOcr(image);
+        const result = await Tesseract.recognize(preparedImage, "eng", recognizeOptions);
 
         const lines = result.data.text.split(/\r?\n/);
-        const manufacturingDate = findLabelledDate(lines, "manufacturing");
-        const expiryDateValue = findLabelledDate(lines, "expiry");
+        let manufacturingDateValue = findLabelledDate(lines, "manufacturing");
+        let expiryDateValue = findLabelledDate(lines, "expiry");
 
-        if (manufacturingDate) {
-            mfgDate.value = manufacturingDate;
+        if (!manufacturingDateValue || !expiryDateValue) {
+            const stampImage = await prepareImageForOcr(image, {
+                left: 0.09,
+                top: 0.61,
+                width: 0.67,
+                height: 0.35
+            });
+            const stampResult = await Tesseract.recognize(stampImage, "eng", recognizeOptions);
+            const stampLines = stampResult.data.text.split(/\r?\n/);
+            manufacturingDateValue = manufacturingDateValue ||
+                findLabelledDate(stampLines, "manufacturing");
+            expiryDateValue = expiryDateValue || findLabelledDate(stampLines, "expiry");
+
+            const candidates = DateScannerUtils.extractMonthYearCandidates(stampResult.data.text);
+            if (candidates.length >= 2) {
+                manufacturingDateValue = manufacturingDateValue || candidates[0].manufacturingDate;
+                expiryDateValue = expiryDateValue || candidates[candidates.length - 1].expiryDate;
+            }
+        }
+
+        if (manufacturingDateValue) {
+            mfgDate.value = manufacturingDateValue;
         }
 
         if (expiryDateValue) {
             expiryDate.value = expiryDateValue;
         }
 
-        if (manufacturingDate && expiryDateValue) {
+        if (manufacturingDateValue && expiryDateValue) {
             showScanMessage(
-                "Detected manufacturing date " + manufacturingDate +
+                "Detected manufacturing date " + manufacturingDateValue +
                 " and expiry date " + expiryDateValue + ". Please verify them.",
                 "success"
             );
-        } else if (manufacturingDate || expiryDateValue) {
-            const foundDate = manufacturingDate
-                ? "Manufacturing date " + manufacturingDate
+        } else if (manufacturingDateValue || expiryDateValue) {
+            const foundDate = manufacturingDateValue
+                ? "Manufacturing date " + manufacturingDateValue
                 : "Expiry date " + expiryDateValue;
-            const missingDate = manufacturingDate ? "expiry" : "manufacturing";
+            const missingDate = manufacturingDateValue ? "expiry" : "manufacturing";
             showScanMessage(
                 "Detected " + foundDate + ". Could not find the " + missingDate +
                 " date; please enter it manually.",

@@ -84,7 +84,8 @@ test("expiry notifications send an aggregate push per matching subscription", as
     assert.match(sent[0].payload.body, /2 products/);
     assert.match(sent[0].payload.body, /within the next 7 days/);
     assert.equal(sent[0].payload.url, "/dashboard.html");
-    assert.equal(sent[0].options.TTL, 3600);
+    assert.equal(sent[0].payload.tag, "expiry-reminder");
+    assert.equal(sent[0].options.TTL, 86400);
     assert.match(sent[1].payload.body, /1 product /);
 });
 

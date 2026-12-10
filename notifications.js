@@ -91,11 +91,12 @@ async function sendExpiryNotifications(now = new Date()) {
         const payload = JSON.stringify({
             title: "Expiry reminder",
             body: `You have ${productCount} ${productLabel} expiring within the next 7 days. Open the dashboard to review.`,
-            url: "/dashboard.html"
+            url: "/dashboard.html",
+            tag: "expiry-reminder"
         });
 
         try {
-            await webpush.sendNotification(subscription, payload, { TTL: 3600 });
+            await webpush.sendNotification(subscription, payload, { TTL: 86400 });
             deliveryResults.sent++;
         } catch (error) {
             deliveryResults.failed++;

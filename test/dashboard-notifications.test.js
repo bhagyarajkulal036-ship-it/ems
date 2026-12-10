@@ -3,6 +3,7 @@ const test = require("node:test");
 const vm = require("node:vm");
 const fs = require("node:fs");
 const path = require("node:path");
+const { getExpiryReminderProducts } = require("../public/offline-reminder-utils");
 
 const dashboardSource = fs.readFileSync(
     path.join(__dirname, "..", "public", "dashboard.js"),
@@ -48,7 +49,10 @@ function createHarness(permissionState, options = {}) {
     const alerts = [];
     const timers = [];
     const requests = [];
+    const displayedNotifications = [];
+    const windowListeners = new Map();
     let activeSubscription = null;
+    const inventory = options.inventory || { products: [], dashboardProducts: [] };
     const notification = {
         get permission() {
             return permissionState.permission;
@@ -89,6 +93,9 @@ function createHarness(permissionState, options = {}) {
                 activeSubscription = createSubscription();
                 return activeSubscription;
             }
+        },
+        showNotification: async (title, notificationOptions) => {
+            displayedNotifications.push({ title, options: notificationOptions });
         }
     };
     const context = {
@@ -102,22 +109,33 @@ function createHarness(permissionState, options = {}) {
             PushManager: options.supported === false ? undefined : {},
             localStorage: {
                 getItem: (key) => storage.has(key) ? storage.get(key) : null,
-                setItem: (key, value) => storage.set(key, value)
+                setItem: (key, value) => storage.set(key, value),
+                removeItem: (key) => storage.delete(key)
             },
             clearTimeout: () => {},
             setTimeout: (callback, delay) => {
                 timers.push({ callback, delay });
                 return timers.length;
             },
-            addEventListener: () => {}
+            addEventListener: (type, listener) => windowListeners.set(type, listener)
         },
         document: {
             visibilityState: "visible",
             addEventListener: () => {}
         },
+        markOfflineReminderPending: () => {},
         navigator: options.supported === false
             ? {}
-            : { serviceWorker: { ready: Promise.resolve(registration) } },
+            : {
+                onLine: options.online !== false,
+                serviceWorker: { ready: Promise.resolve(registration) }
+            },
+        currentUsername: options.username || null,
+        currentInventoryData: inventory,
+        getOfflineReminderStorageKey: (username) => `ems-offline-reminder:${username}`,
+        readOfflineInventory: () => inventory,
+        loadProducts: async () => inventory,
+        OfflineReminderUtils: { getExpiryReminderProducts },
         VAPID_PUBLIC_KEY: "test-public-key",
         urlBase64ToUint8Array: () => new Uint8Array(),
         fetch: async (url, requestOptions) => {
@@ -145,7 +163,10 @@ function createHarness(permissionState, options = {}) {
         alerts,
         timers,
         requests,
-        storage
+        storage,
+        displayedNotifications,
+        navigator: context.navigator,
+        processOfflineReminder: context.processOfflineReminder
     };
 }
 
@@ -280,4 +301,66 @@ test("Chrome Incognito push registration failures explain the browser limitation
     assert.equal(permissionState.requestCount, 0);
     assert.equal(visit.button.getAttribute("aria-checked"), "false");
     assert.equal(visit.toastMessage.textContent, "Chrome Incognito blocks push notifications. Open Data EMS in a regular browser window.");
+});
+
+test("offline reminders stay pending and are shown once after reconnection", async () => {
+    const permissionState = {
+        permission: "granted",
+        grantedPermission: "granted",
+        requestCount: 0
+    };
+    const now = new Date();
+    const tomorrow = new Date(Date.UTC(
+        now.getUTCFullYear(),
+        now.getUTCMonth(),
+        now.getUTCDate() + 1
+    )).toISOString().slice(0, 10);
+    const storage = new Map([
+        ["ems-notifications-enabled", "true"],
+        ["ems-offline-reminder:alice", "pending"]
+    ]);
+    const visit = createHarness(permissionState, {
+        storage,
+        username: "alice",
+        online: false,
+        inventory: {
+            products: [{ product_name: "Rice", expiry_date: tomorrow }],
+            dashboardProducts: []
+        }
+    });
+
+    await visit.processOfflineReminder(true);
+    assert.equal(visit.displayedNotifications.length, 0);
+    assert.equal(storage.has("ems-offline-reminder:alice"), true);
+
+    visit.navigator.onLine = true;
+    await visit.processOfflineReminder(true);
+
+    assert.equal(visit.displayedNotifications.length, 1);
+    assert.equal(visit.displayedNotifications[0].title, "Expiry reminder");
+    assert.match(visit.displayedNotifications[0].options.body, /1 product expiring/);
+    assert.equal(visit.displayedNotifications[0].options.tag, "expiry-reminder");
+    assert.equal(storage.has("ems-offline-reminder:alice"), false);
+
+    await visit.processOfflineReminder(true);
+    assert.equal(visit.displayedNotifications.length, 1);
+});
+
+test("reconnection clears a reminder without notifying when no products are due soon", async () => {
+    const visit = createHarness(
+        { permission: "granted", grantedPermission: "granted", requestCount: 0 },
+        {
+            storage: new Map([
+                ["ems-notifications-enabled", "true"],
+                ["ems-offline-reminder:alice", "pending"]
+            ]),
+            username: "alice",
+            inventory: { products: [], dashboardProducts: [] }
+        }
+    );
+
+    await visit.processOfflineReminder(true);
+
+    assert.equal(visit.displayedNotifications.length, 0);
+    assert.equal(visit.storage.has("ems-offline-reminder:alice"), false);
 });
