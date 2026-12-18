@@ -1,4 +1,4 @@
-const CACHE_NAME = "ems-v6";
+const CACHE_NAME = "ems-v7";
 
 const FILES = [
     "./login.html",

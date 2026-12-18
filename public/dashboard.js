@@ -855,6 +855,7 @@ const closeDateScannerBtn = document.getElementById("closeDateScannerBtn");
 const scanMessage = document.getElementById("scanMessage");
 let scanMessageTimeout = null;
 let cameraStream = null;
+let tesseractLoadPromise = null;
 
 const MONTH_PATTERN = "(?:JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUN(?:E)?|JUL(?:Y)?|AUG(?:UST)?|SEP(?:T(?:EMBER)?)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)";
 const OCR_DATE_PATTERN = new RegExp(
@@ -1239,13 +1240,47 @@ async function prepareImageForOcr(image, crop) {
     });
 }
 
+function loadTesseract() {
+    if (window.Tesseract) {
+        return Promise.resolve(window.Tesseract);
+    }
+
+    if (!tesseractLoadPromise) {
+        tesseractLoadPromise = new Promise((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+            script.async = true;
+            script.onload = () => {
+                if (window.Tesseract) {
+                    resolve(window.Tesseract);
+                    return;
+                }
+
+                tesseractLoadPromise = null;
+                script.remove();
+                reject(new Error(
+                    "The text recognition service did not load. Check your internet connection and try again."
+                ));
+            };
+            script.onerror = () => {
+                tesseractLoadPromise = null;
+                script.remove();
+                reject(new Error(
+                    "The text recognition service did not load. Check your internet connection and try again."
+                ));
+            };
+            document.head.appendChild(script);
+        });
+    }
+
+    return tesseractLoadPromise;
+}
+
 async function scanProductDates(image) {
     showScanMessage("Reading product dates... Please wait.", "progress");
 
     try {
-        if (typeof Tesseract === "undefined") {
-            throw new Error("The text recognition service did not load. Check your internet connection and try again.");
-        }
+        const tesseract = await loadTesseract();
 
         const recognizeOptions = {
             logger: (progress) => {
@@ -1258,7 +1293,7 @@ async function scanProductDates(image) {
             }
         };
         const preparedImage = await prepareImageForOcr(image);
-        const result = await Tesseract.recognize(preparedImage, "eng", recognizeOptions);
+        const result = await tesseract.recognize(preparedImage, "eng", recognizeOptions);
 
         const lines = result.data.text.split(/\r?\n/);
         let manufacturingDateValue = findLabelledDate(lines, "manufacturing");
@@ -1271,7 +1306,7 @@ async function scanProductDates(image) {
                 width: 0.67,
                 height: 0.35
             });
-            const stampResult = await Tesseract.recognize(stampImage, "eng", recognizeOptions);
+            const stampResult = await tesseract.recognize(stampImage, "eng", recognizeOptions);
             const stampLines = stampResult.data.text.split(/\r?\n/);
             manufacturingDateValue = manufacturingDateValue ||
                 findLabelledDate(stampLines, "manufacturing");
