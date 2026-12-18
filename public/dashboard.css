@@ -69,20 +69,9 @@ select,
     object-fit: contain;
 }
 
-.logo-lock-wrapper {
-    position: relative;
-    display: inline-flex;
-    flex: 0 0 auto;
-}
-
-.logo-lock-badge {
-    position: absolute;
-    right: -3px;
-    bottom: -3px;
-    width: 19px;
-    height: 19px;
-    object-fit: contain;
-    pointer-events: none;
+.brand-logo,
+.welcome-logo {
+    -webkit-touch-callout: none;
 }
 
 .menu-btn {

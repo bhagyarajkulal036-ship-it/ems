@@ -36,6 +36,13 @@ const offlineUsernameStorageKey = "ems-offline-username";
 let currentUsername = null;
 let currentInventoryData = null;
 
+document.addEventListener("copy", event => event.preventDefault());
+document.addEventListener("cut", event => event.preventDefault());
+
+document.querySelectorAll(".brand-logo, .welcome-logo").forEach(logo => {
+    logo.addEventListener("contextmenu", event => event.preventDefault());
+});
+
 function getOfflineInventoryStorageKey(username) {
     return "ems-offline-inventory:" + encodeURIComponent(username);
 }
@@ -222,8 +229,8 @@ function displayProducts(products, table, includeStatus = false) {
             index + 1,
             product.product_name,
             product.quantity,
-            product.mfg_date,
-            product.expiry_date
+            ProductStatusUtils.formatDateForDisplay(product.mfg_date),
+            ProductStatusUtils.formatDateForDisplay(product.expiry_date)
         ];
 
         values.forEach(value => {
