@@ -5,13 +5,12 @@
 }
 
 :root {
-    --surface: #eeeafa;
-    --text: #3f3566;
-    --muted: #8176a3;
-    --accent: #6843a5;
-    --violet: #7e57c2;
+    --surface: #ffffff;
+    --text: #333333;
+    --muted: #6b6250;
+    --accent: #fd7d01;
     --light-shadow: #ffffff;
-    --dark-shadow: #cbc6dc;
+    --dark-shadow: #e7dfd1;
 }
 
 body {
@@ -19,7 +18,7 @@ body {
     font-family: Inter, "Segoe UI", Arial, sans-serif;
     color: var(--text);
     background:
-        linear-gradient(rgba(238, 234, 250, 0.18), rgba(238, 234, 250, 0.18)),
+        linear-gradient(rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.18)),
         url("hello.jpg") center / cover no-repeat;
 }
 
@@ -35,11 +34,11 @@ body {
     padding: 42px 38px 34px;
     border-radius: 32px;
     border: 1px solid rgba(255, 255, 255, 0.58);
-    background: rgba(238, 234, 250, 0.72);
+    background: rgba(255, 255, 255, 0.82);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     box-shadow:
-        18px 18px 36px #cbc6dc,
+        18px 18px 36px #e7dfd1,
         -12px -12px 28px #ffffff;
     animation: appear 0.45s ease-out;
 }
@@ -56,10 +55,11 @@ body {
         -8px -8px 16px var(--light-shadow);
 }
 
-.brand-mark svg {
-    width: 34px;
-    height: 34px;
-    fill: var(--accent);
+.brand-mark-logo {
+    width: 90%;
+    height: 90%;
+    object-fit: contain;
+    -webkit-touch-callout: none;
 }
 
 .auth-header {
@@ -89,7 +89,7 @@ body {
     margin: 0 0 9px 4px;
     font-size: 13px;
     font-weight: 700;
-    color: #6843a5;
+    color: #80560f;
 }
 
 .field input {
@@ -103,20 +103,20 @@ body {
     background: var(--surface);
     font-size: 15px;
     box-shadow:
-        inset 4px 4px 8px rgba(163, 177, 198, 0.55),
+        inset 4px 4px 8px rgba(130, 103, 55, 0.16),
         inset -4px -4px 8px rgba(255, 255, 255, 0.95);
     transition: box-shadow 0.2s ease;
 }
 
 .field input::placeholder {
-    color: #9c93b4;
+    color: #8a806f;
 }
 
 .field input:focus {
     box-shadow:
-        inset 3px 3px 7px #c4bfd1,
+        inset 3px 3px 7px #e2d9c8,
         inset -3px -3px 7px #ffffff,
-        0 0 0 2px rgba(126, 87, 194, 0.18);
+        0 0 0 2px rgba(253, 125, 1, 0.22);
 }
 
 .primary-button {
@@ -125,10 +125,10 @@ body {
     margin-top: 6px;
     border: 0;
     border-radius: 15px;
-    color: #fff;
-    background: #7e57c2;
+    color: #1b1b1b;
+    background: #fd7d01;
     box-shadow:
-        7px 7px 14px #c4bfd1,
+        7px 7px 14px #e2d9c8,
         -7px -7px 14px #ffffff;
     font-size: 15px;
     font-weight: 800;
@@ -138,21 +138,21 @@ body {
 
 .primary-button:hover {
     transform: translateY(-1px);
-    background: #6d45af;
+    background: #e96b00;
 }
 
 .primary-button:active {
     transform: translateY(1px);
     box-shadow:
-        inset 3px 3px 7px #65439a,
-        inset -3px -3px 7px #9b75d2;
+        inset 3px 3px 7px #80560f,
+        inset -3px -3px 7px #dcae5a;
 }
 
 .form-message {
     min-height: 20px;
     margin-top: 16px;
     text-align: center;
-    color: #6843a5;
+    color: #80560f;
     font-size: 13px;
     overflow-wrap: anywhere;
 }
@@ -204,11 +204,6 @@ body {
         width: 56px;
         height: 56px;
         margin-bottom: 18px;
-    }
-
-    .brand-mark svg {
-        width: 28px;
-        height: 28px;
     }
 
     .auth-header {

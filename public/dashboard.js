@@ -43,6 +43,21 @@ document.querySelectorAll(".brand-logo, .welcome-logo").forEach(logo => {
     logo.addEventListener("contextmenu", event => event.preventDefault());
 });
 
+async function readApiJson(response, fallbackMessage) {
+    const responseText = await response.text();
+    try {
+        return JSON.parse(responseText);
+    } catch (error) {
+        if (!(error instanceof SyntaxError)) {
+            throw error;
+        }
+
+        throw new Error(
+            `${fallbackMessage} (HTTP ${response.status}; the API returned a non-JSON response)`
+        );
+    }
+}
+
 function getOfflineInventoryStorageKey(username) {
     return "ems-offline-inventory:" + encodeURIComponent(username);
 }
@@ -215,7 +230,7 @@ function displayProducts(products, table, includeStatus = false) {
     if (products.length === 0) {
         table.innerHTML = `
             <tr>
-                <td colspan="${includeStatus ? 6 : 5}">No products added yet.</td>
+                <td colspan="6">No products added yet.</td>
             </tr>
         `;
         return;
@@ -247,6 +262,20 @@ function displayProducts(products, table, includeStatus = false) {
             statusBadge.textContent = status.label;
             statusCell.appendChild(statusBadge);
             row.appendChild(statusCell);
+        } else {
+            const actionCell = document.createElement("td");
+            const removeButton = document.createElement("button");
+            removeButton.type = "button";
+            removeButton.className = "remove-product-btn";
+            removeButton.textContent = "×";
+            removeButton.title = "Remove " + product.product_name + " from Product List";
+            removeButton.setAttribute(
+                "aria-label",
+                "Remove " + product.product_name + " from Product List"
+            );
+            removeButton.addEventListener("click", () => removeDashboardProduct(product.id));
+            actionCell.appendChild(removeButton);
+            row.appendChild(actionCell);
         }
 
         table.appendChild(row);
@@ -265,7 +294,7 @@ async function loadProducts() {
             return null;
         }
 
-        const data = await response.json();
+        const data = await readApiJson(response, "Could not load inventory");
 
         if (!response.ok) {
             throw new Error(data.message || "Could not load inventory");
@@ -409,6 +438,45 @@ document.getElementById("refreshBtn").addEventListener("click", async () => {
     await loadProducts();
 
 });
+async function removeDashboardProduct(productId) {
+    try {
+        const response = await fetch(
+            "/api/dashboard-products/" + encodeURIComponent(productId),
+            { method: "DELETE" }
+        );
+
+        if (response.status === 401) {
+            window.location.href = "/";
+            return;
+        }
+
+        if (!response.ok) {
+            const data = await readApiJson(
+                response,
+                "Could not remove the product from the list"
+            );
+            throw new Error(data.message || "Could not remove the product from the list");
+        }
+
+        if (currentInventoryData) {
+            const dashboardProducts = currentInventoryData.dashboardProducts.filter(
+                product => String(product.id) !== String(productId)
+            );
+            currentInventoryData = {
+                ...currentInventoryData,
+                dashboardProducts
+            };
+            saveOfflineInventory(currentInventoryData);
+            displayProducts(dashboardProducts, dashboardTable);
+        }
+
+        message.textContent = "";
+    } catch (error) {
+        message.textContent = error.message;
+        message.style.color = "red";
+    }
+}
+
 // Hide saved products from the dashboard list without removing them from inventory.
 document.getElementById("clearBtn").addEventListener("click", async () => {
     try {
@@ -422,7 +490,10 @@ document.getElementById("clearBtn").addEventListener("click", async () => {
         }
 
         if (!response.ok) {
-            const data = await response.json();
+            const data = await readApiJson(
+                response,
+                "Could not clear the dashboard product list"
+            );
             throw new Error(data.message || "Could not clear the dashboard product list");
         }
 

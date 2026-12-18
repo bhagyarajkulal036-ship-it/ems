@@ -341,6 +341,38 @@ app.delete("/api/dashboard-products", requireLogin, async (req, res) => {
     }
 });
 
+app.delete("/api/dashboard-products/:id", requireLogin, async (req, res) => {
+    try {
+        const productId = req.params.id;
+        if (!/^[1-9]\d{0,18}$/.test(productId) ||
+            (productId.length === 19 && BigInt(productId) > 9223372036854775807n)) {
+            return res.status(400).json({
+                message: "Invalid product ID"
+            });
+        }
+
+        const result = await db.query(`
+            UPDATE inventory
+            SET dashboard_visible = 0
+            WHERE user_id = $1 AND id = $2 AND dashboard_visible = 1
+        `, [req.session.userId, productId]);
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({
+                message: "Product not found in the dashboard list"
+            });
+        }
+
+        res.status(204).end();
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            message: "Could not remove the product from the dashboard list"
+        });
+    }
+});
+
 // Add a product to the logged-in user's inventory
 app.post("/api/inventory", requireLogin, async (req, res) => {
     try {
@@ -402,6 +434,12 @@ app.post("/api/logout", (req, res) => {
         res.json({
             message: "Logout successful"
         });
+    });
+});
+
+app.use("/api", (req, res) => {
+    res.status(404).json({
+        message: "API endpoint not found"
     });
 });
 
